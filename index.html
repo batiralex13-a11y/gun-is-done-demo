@@ -3,10 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>GUN IS DONE — graphics demo</title>
-    <style>html, body { margin: 0; overflow: hidden; background: #0b0e13; }</style>
+    <title>GUN IS DONE — 3D Modular Workshop</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23111418'/%3E%3Cpath d='M6 12h16v6H14l-3 7H7l2-7H6z' fill='%23ff6b1a'/%3E%3Crect x='22' y='13' width='5' height='4' fill='%2300d4ff'/%3E%3C/svg%3E" />
   </head>
   <body>
-    <script type="module" src="/src/graphics/demo.ts"></script>
+    <div id="app">
+      <div id="viewport-container" aria-label="3D Viewport"></div>
+      <div id="ui-root"></div>
+      <div id="boot-screen" class="boot-screen">
+        <div class="boot-card">
+          <div class="boot-logo">
+            <span class="boot-accent-orange">GUN</span>
+            <span class="boot-mid">IS</span>
+            <span class="boot-accent-cyan">DONE</span>
+          </div>
+          <div class="boot-subtitle">INITIALIZING 3D MODULAR WORKSHOP</div>
+          <div class="boot-bar"><div class="boot-bar-fill"></div></div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -56,6 +56,7 @@ export function createVolumetricLight(
     side: THREE.DoubleSide,
   });
   const cone = new THREE.Mesh(geometry, material);
+  cone.userData.beam = true;
 
   const light = new THREE.SpotLight(color, height * height * 2, height * 2, Math.atan(radius / height), 0.6, 2);
   light.target.position.set(0, -height, 0);

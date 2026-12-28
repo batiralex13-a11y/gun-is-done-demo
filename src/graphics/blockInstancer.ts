@@ -1,101 +1,46 @@
 import * as THREE from 'three';
 
-interface Pool {
-  mesh: THREE.InstancedMesh;
-  keys: string[];
+export interface InstanceSource {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material | THREE.Material[];
 }
 
-/** One InstancedMesh per block type: thousands of blocks, one draw call per type. */
+/** One InstancedMesh per part look: many parts, few draw calls. */
 export class BlockInstancer {
   readonly group = new THREE.Group();
-  private pools = new Map<string, Pool>();
-  private index = new Map<string, { type: string; id: number }>();
-  private matrix = new THREE.Matrix4();
+  private pools = new Map<string, THREE.InstancedMesh>();
 
-  constructor(
-    private geometry: THREE.BufferGeometry,
-    private materials: Record<string, THREE.Material>,
-  ) {}
+  constructor(private source: (type: string) => InstanceSource) {}
 
-  static key(x: number, y: number, z: number): string {
-    return `${x},${y},${z}`;
-  }
-
-  set(type: string, position: THREE.Vector3, key = BlockInstancer.key(position.x, position.y, position.z)): void {
-    this.remove(key);
-    const pool = this.pool(type);
-    const id = pool.keys.length;
-    pool.keys.push(key);
-    pool.mesh.setMatrixAt(id, this.matrix.makeTranslation(position));
-    this.index.set(key, { type, id });
-    this.touch(pool);
-  }
-
-  remove(key: string): boolean {
-    const entry = this.index.get(key);
-    if (!entry) return false;
-    const pool = this.pools.get(entry.type)!;
-    const lastKey = pool.keys.pop()!;
-    if (lastKey !== key) {
-      // Move the last instance into the freed slot.
-      pool.mesh.getMatrixAt(pool.keys.length, this.matrix);
-      pool.mesh.setMatrixAt(entry.id, this.matrix);
-      pool.keys[entry.id] = lastKey;
-      this.index.set(lastKey, { type: entry.type, id: entry.id });
+  /** Replaces the whole content. Cheap enough to call after every edit. */
+  rebuild(items: { type: string; matrix: THREE.Matrix4 }[]): void {
+    const byType = new Map<string, THREE.Matrix4[]>();
+    for (const item of items) {
+      const list = byType.get(item.type);
+      if (list) list.push(item.matrix);
+      else byType.set(item.type, [item.matrix]);
     }
-    this.index.delete(key);
-    this.touch(pool);
-    return true;
-  }
-
-  /** Turns a Raycaster hit on this.group back into a block key. */
-  keyFromHit(hit: THREE.Intersection): string | undefined {
-    if (hit.instanceId === undefined) return undefined;
-    for (const pool of this.pools.values()) {
-      if (pool.mesh === hit.object) return pool.keys[hit.instanceId];
+    for (const [type, mesh] of this.pools) {
+      if ((byType.get(type)?.length ?? 0) > mesh.instanceMatrix.count || !byType.has(type)) {
+        this.group.remove(mesh);
+        mesh.dispose();
+        this.pools.delete(type);
+      }
     }
-    return undefined;
-  }
-
-  clear(): void {
-    this.index.clear();
-    for (const pool of this.pools.values()) {
-      pool.keys.length = 0;
-      this.touch(pool);
+    for (const [type, matrices] of byType) {
+      let mesh = this.pools.get(type);
+      if (!mesh) {
+        const { geometry, material } = this.source(type);
+        mesh = new THREE.InstancedMesh(geometry, material, Math.max(16, matrices.length * 2));
+        mesh.castShadow = mesh.receiveShadow = true;
+        this.pools.set(type, mesh);
+        this.group.add(mesh);
+      }
+      matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
+      mesh.count = matrices.length;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.boundingSphere = null;
+      mesh.boundingBox = null;
     }
-  }
-
-  private touch(pool: Pool): void {
-    pool.mesh.count = pool.keys.length;
-    pool.mesh.instanceMatrix.needsUpdate = true;
-    // Recomputed lazily by three.js for culling and raycasting.
-    pool.mesh.boundingSphere = null;
-    pool.mesh.boundingBox = null;
-  }
-
-  private pool(type: string): Pool {
-    let pool = this.pools.get(type);
-    if (pool && pool.keys.length < pool.mesh.instanceMatrix.count) return pool;
-
-    const material = this.materials[type];
-    if (!material) throw new Error(`Unknown block type: ${type}`);
-    const capacity = pool ? pool.mesh.instanceMatrix.count * 2 : 256;
-    const mesh = new THREE.InstancedMesh(this.geometry, material, capacity);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.castShadow = mesh.receiveShadow = true;
-    mesh.count = 0;
-
-    if (pool) {
-      mesh.instanceMatrix.array.set(pool.mesh.instanceMatrix.array);
-      mesh.count = pool.mesh.count;
-      this.group.remove(pool.mesh);
-      pool.mesh.dispose();
-      pool.mesh = mesh;
-    } else {
-      pool = { mesh, keys: [] };
-      this.pools.set(type, pool);
-    }
-    this.group.add(mesh);
-    return pool;
   }
 }

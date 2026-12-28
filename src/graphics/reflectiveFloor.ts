@@ -65,6 +65,7 @@ export function createReflectiveFloor(size = 40, resolution = 1024): THREE.Group
   overlay.depthWrite = false;
   mirror.position.z = 0.002;
 
+  mirror.userData.mirror = true;
   group.add(base, mirror);
   group.rotation.x = -Math.PI / 2;
   return group;

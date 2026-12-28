@@ -1,0 +1,57 @@
+:root { --bg: #0b0e13; --panel: rgba(20, 24, 31, .9); --line: #2e3643; --text: #dce3ec; --dim: #8a95a5; --orange: #ff6b1a; --cyan: #00d4ff; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 13px/1.4 "Segoe UI", system-ui, sans-serif; user-select: none; }
+#viewport-container { position: fixed; inset: 0; touch-action: none; }
+button { font: inherit; color: var(--text); background: #222833; border: 1px solid var(--line); border-radius: 3px; padding: 6px 10px; cursor: pointer; }
+button:hover { border-color: var(--cyan); }
+button.active, button.primary { border-color: var(--orange); background: #3a2416; }
+h2 { font-size: 11px; letter-spacing: .2em; color: var(--cyan); margin: 12px 0 8px; }
+b { color: var(--orange); } i { color: var(--cyan); font-style: normal; }
+
+#ui-root .workshop-only, #ui-root .range-only { display: none; }
+#ui-root[data-screen="workshop"] .workshop-only { display: flex; }
+#ui-root[data-screen="range"] .range-only { display: block; }
+
+.bar { position: fixed; left: 0; right: 0; display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: var(--panel); border-color: var(--line); }
+header.bar { top: 0; border-bottom: 1px solid var(--line); }
+footer.bar { bottom: 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.logo { font-weight: 800; letter-spacing: .12em; margin-right: 16px; }
+.spacer { flex: 1; }
+.hint { color: var(--dim); font-size: 11px; margin-left: auto; }
+.panel { position: fixed; top: 52px; bottom: 56px; flex-direction: column; padding: 0 12px 12px; background: var(--panel); border: 1px solid var(--line); overflow-y: auto; }
+.left { left: 8px; width: 190px; }
+.right { right: 8px; width: 250px; }
+#catalog { display: flex; flex-direction: column; gap: 5px; }
+#catalog button { text-align: left; padding: 9px 8px; }
+kbd { display: inline-block; width: 18px; color: var(--dim); }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; }
+dt { color: var(--dim); } dd { text-align: right; }
+meter { width: 70px; margin-right: 6px; }
+.row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.swatch { width: 24px; height: 24px; padding: 0; }
+.swatch.active { border: 3px solid var(--orange); }
+
+.overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5, 7, 10, .55); z-index: 5; }
+.card { display: flex; flex-direction: column; gap: 8px; min-width: 320px; max-height: 85vh; overflow: auto; padding: 24px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--orange); }
+.menu-card { text-align: center; } .menu-card h1 { font-size: 40px; letter-spacing: .1em; } .menu-card p { color: var(--dim); margin-bottom: 10px; }
+.menu-card button { padding: 11px; letter-spacing: .15em; }
+#modal-body { display: flex; flex-direction: column; gap: 8px; }
+#modal-body form { display: flex; gap: 6px; }
+input#name { flex: 1; font: inherit; color: var(--text); background: #11151b; border: 1px solid var(--line); padding: 6px; }
+ul { list-style: none; padding: 0; } li { display: flex; gap: 6px; margin-bottom: 4px; } li button:first-child { flex: 1; text-align: left; }
+.big { font-size: 48px; color: var(--orange); text-align: center; }
+
+.hud { top: 0; justify-content: center; gap: 48px; font-size: 16px; letter-spacing: .1em; pointer-events: none; }
+#start, #back { position: fixed; z-index: 4; }
+#start { left: 50%; bottom: 40px; transform: translateX(-50%); padding: 14px 36px; font-size: 16px; letter-spacing: .2em; }
+#back { left: 16px; bottom: 40px; }
+#toast { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); padding: 8px 16px; background: var(--panel); border: 1px solid var(--orange); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 6; }
+#toast.show { opacity: 1; }
+
+.boot-screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); z-index: 10; text-align: center; }
+.boot-logo { font-size: 36px; font-weight: 800; letter-spacing: .15em; }
+.boot-accent-orange { color: var(--orange); } .boot-accent-cyan { color: var(--cyan); }
+.boot-subtitle { color: var(--dim); margin-top: 8px; letter-spacing: .2em; }
+
+@media (max-width: 1100px) { .hint { display: none; } .left { width: 160px; } .right { width: 210px; } }

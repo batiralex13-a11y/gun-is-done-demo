@@ -48,7 +48,8 @@ export function createPostProcessing(renderer: THREE.WebGLRenderer, scene: THREE
   const bloom = new UnrealBloomPass(size.clone(), 0.7, 0.4, 1.0);
   const grade = new ShaderPass(ColorGradeShader);
 
-  composer.addPass(new RenderPass(scene, camera));
+  const renderPass = new RenderPass(scene, camera);
+  composer.addPass(renderPass);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   composer.addPass(grade);
@@ -59,5 +60,5 @@ export function createPostProcessing(renderer: THREE.WebGLRenderer, scene: THREE
   };
   setSize(size.x, size.y);
 
-  return { composer, bloom, grade, setSize, render: () => composer.render() };
+  return { composer, renderPass, bloom, grade, setSize, render: () => composer.render() };
 }
