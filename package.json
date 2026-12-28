@@ -1,0 +1,21 @@
+{
+  "name": "gun-is-done",
+  "private": true,
+  "version": "0.1.0",
+  "description": "GUN IS DONE — Modular 3D Workshop & Arcade Testing Range Prototype",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.172.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7"
+  }
+}
