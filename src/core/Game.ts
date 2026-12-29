@@ -61,6 +61,7 @@ export class Game {
     };
     // Bosses roar with the recorded growl when it loaded; everything else uses the synthesized voices.
     this.sound.loadClip('growl', `${import.meta.env.BASE_URL}assets/sounds/growl.mp3`);
+    this.sound.loadClip('battle', `${import.meta.env.BASE_URL}assets/sounds/battle.mp3`);
     // Groans, bites and roars use the recorded growl (pitched) when it loaded; deaths and runner shrieks stay synthesized.
     this.arena.onVoice = (kind, volume, pan, pitch) => {
       if (this.sound.hasClip('growl') && kind !== 'death' && kind !== 'shriek') {
@@ -77,6 +78,8 @@ export class Game {
     };
     this.arena.onBanner = (key, value) => this.ui.banner(key, value);
     this.arena.onEnd = (result) => {
+      this.sound.stopClips();
+      this.sound.stopLoop();
       document.exitPointerLock?.();
       this.ui.results(result);
     };
@@ -110,6 +113,8 @@ export class Game {
     this.held.clear();
     if (mode !== 'combat') {
       this.arena.stop();
+      this.sound.stopLoop();
+      this.sound.stopClips();
       document.exitPointerLock?.();
     }
     this.cameras.controls.enabled = mode === 'workshop';
@@ -119,6 +124,10 @@ export class Game {
   private startCombat(mode: Mode, map: MapId): void {
     this.last = [mode, map];
     this.setMode('combat');
+    // A new round starts clean: no zombie sounds left over, and the battle ambience only in a duel.
+    this.sound.stopClips();
+    this.sound.stopLoop();
+    if (mode === 'duel') this.sound.startLoop('battle', 0.35);
     this.arena.start(mode, map, this.workshop.builder);
     this.lock();
   }

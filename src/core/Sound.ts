@@ -5,6 +5,8 @@ export class Sound {
   enabled = true;
   private context: AudioContext | null = null;
   private clips = new Map<string, AudioBuffer>();
+  private playing = new Set<AudioBufferSourceNode>();
+  private loop: AudioBufferSourceNode | null = null;
 
   constructor() {
     try {
@@ -65,10 +67,54 @@ export class Sound {
       const panner = ctx.createStereoPanner();
       panner.pan.value = pan;
       src.connect(gain).connect(panner).connect(ctx.destination);
+      this.playing.add(src);
+      src.onended = () => this.playing.delete(src);
       src.start();
     } catch {
       /* audio unavailable */
     }
+  }
+
+  /** Stops every one-shot file that is still playing (used when a new round starts). */
+  stopClips(): void {
+    for (const src of this.playing) {
+      try {
+        src.stop();
+      } catch {
+        /* already stopped */
+      }
+    }
+    this.playing.clear();
+  }
+
+  /** Starts a looping background file (the battle ambience); a second call replaces the first. */
+  startLoop(name: string, volume: number): void {
+    this.stopLoop();
+    const buffer = this.clips.get(name);
+    if (!this.enabled || !buffer) return;
+    try {
+      const ctx = (this.context ??= new AudioContext());
+      void ctx.resume();
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      const gain = ctx.createGain();
+      gain.gain.value = volume;
+      src.connect(gain).connect(ctx.destination);
+      src.start();
+      this.loop = src;
+    } catch {
+      /* audio unavailable */
+    }
+  }
+
+  stopLoop(): void {
+    try {
+      this.loop?.stop();
+    } catch {
+      /* already stopped */
+    }
+    this.loop = null;
   }
 
   /** Undead voices, placed by distance and direction. */

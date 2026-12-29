@@ -396,7 +396,7 @@ export class GlbWalker implements Body {
     }
 
     // Walk speed eases toward the target; standing still freezes the clip on its first pose.
-    const target = moving ? (this.look === 'runner' ? 2.1 : 1) : 0;
+    const target = moving ? (this.look === 'runner' ? 2.1 : 0.6) : 0;
     this.speed += (target - this.speed) * Math.min(1, dt * 6);
     this.action.timeScale = this.speed;
     this.mixer.update(dt);
@@ -407,12 +407,16 @@ export class GlbWalker implements Body {
       this.hips.position.z = this.hipsRest.z;
     }
 
-    // Attacks swing both arms forward over the clip's pose (positive X reaches forward on this rig).
-    if (attacking) {
-      this.phase += dt * 4;
-      const reach = 0.9 + Math.sin(this.phase * 3) * 0.25;
-      const delta = new THREE.Quaternion().setFromEuler(new THREE.Euler(reach, 0, 0));
-      for (const arm of this.arms) arm.quaternion.multiply(delta);
+    // Arms stay stretched forward while walking and swing harder when attacking (positive X reaches forward on this rig).
+    this.phase += dt * 4;
+    if (attacking || moving) {
+      const reach = attacking ? 0.9 + Math.sin(this.phase * 3) * 0.25 : 0.6;
+      const spread = attacking ? 0 : 0.35;
+      // Left arm (index 0) spreads out to +Z, right arm to -Z.
+      this.arms.forEach((arm, i) => {
+        const side = i === 0 ? 1 : -1;
+        arm.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(reach, 0, spread * side)));
+      });
     }
   }
 }
