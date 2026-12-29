@@ -1,10 +1,9 @@
 import * as THREE from 'three';
-import type { Hittable } from '../physics/PhysicsManager';
 
 export const RADIUS = 0.75;
 
 /** A ringed target facing +Z, optionally sliding sideways. */
-export class Target implements Hittable {
+export class Target {
   readonly group = new THREE.Group();
   private down = 0;
   onHit: (points: number, at: THREE.Vector3) => void = () => {};

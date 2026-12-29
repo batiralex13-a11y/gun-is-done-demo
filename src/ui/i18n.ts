@@ -1,6 +1,14 @@
 export type Lang = 'ru' | 'en';
 
 const RU: Record<string, string> = {
+  PLAY: 'ИГРАТЬ', WORKSHOP: 'МАСТЕРСКАЯ', MAP: 'КАРТА', MODE: 'РЕЖИМ',
+  'Ancient ruins': 'Древние руины', 'Night depot': 'Ночной склад', 'Desert town': 'Город в пустыне',
+  ARCADE: 'АРКАДА', ZOMBIES: 'ЗОМБИ', 'DUEL VS BOT': 'ДУЭЛЬ С БОТОМ',
+  'Targets, combo and a 45 second timer': 'Мишени, комбо и 45 секунд', 'Survive endless waves': 'Переживите бесконечные волны', 'First to 5 wins': 'Победа до 5 очков',
+  HEALTH: 'ЗДОРОВЬЕ', RELOAD: 'ПЕРЕЗАРЯДКА', WAVE: 'ВОЛНА', ENEMIES: 'ВРАГОВ', YOU: 'ВЫ', BOT: 'БОТ', Wave: 'Волна',
+  'Get ready': 'Приготовьтесь', 'Hit the targets': 'Поражайте мишени', 'Bot destroyed': 'Бот уничтожен', Headshot: 'В голову!', 'You died': 'ВЫ ПОГИБЛИ',
+  VICTORY: 'ПОБЕДА', DEFEAT: 'ПОРАЖЕНИЕ', Kills: 'Убито', PAUSE: 'ПАУЗА', 'EXIT TO MODES': 'К ВЫБОРУ РЕЖИМА',
+  'WASD: move · Shift: run · Space: jump · Mouse: aim and fire · R: reload · Esc: pause': 'WASD: ходьба · Shift: бег · Пробел: прыжок · Мышь: прицел и огонь · R: перезарядка · Esc: пауза',
   'Modular block workshop & arcade testing range': 'Блочная мастерская и аркадный полигон',
   CONTINUE: 'ПРОДОЛЖИТЬ', 'NEW BUILD': 'НОВАЯ СБОРКА', 'LOAD PROJECT': 'ЗАГРУЗИТЬ ПРОЕКТ', SETTINGS: 'НАСТРОЙКИ',
   BUILD: 'СБОРКА', TEST: 'ИСПЫТАНИЕ', SAVE: 'СОХРАНИТЬ', LOAD: 'ЗАГРУЗИТЬ', UNDO: 'ОТМЕНА', REDO: 'ПОВТОР', CLEAR: 'ОЧИСТИТЬ', MENU: 'МЕНЮ',

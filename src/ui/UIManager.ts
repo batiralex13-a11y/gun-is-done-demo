@@ -5,7 +5,8 @@ import type { View } from '../core/CameraController';
 import type { Project } from '../storage/SaveManager';
 import { getLang, setLang, t, type Lang } from './i18n';
 import type { PlacedPart, Stats } from '../workshop/Builder';
-import type { Result } from '../shooting-range/ShootingRange';
+import { MAGAZINE, type Hud, type Mode, type Result } from '../arena/Arena';
+import { MAPS, type MapId } from '../arena/maps';
 
 export interface Actions {
   play(fresh: boolean): void;
@@ -31,10 +32,19 @@ export interface Actions {
   snap(step: number): void;
   grid(visible: boolean): void;
   quality(quality: Quality): void;
-  startTest(): void;
+  start(mode: Mode, map: MapId): void;
+  restart(): void;
+  resume(): void;
+  leave(): void;
   sound(on?: boolean): boolean;
   refresh(): void;
 }
+
+const MODES: { id: Mode; name: string; about: string }[] = [
+  { id: 'arcade', name: 'ARCADE', about: 'Targets, combo and a 45 second timer' },
+  { id: 'zombie', name: 'ZOMBIES', about: 'Survive endless waves' },
+  { id: 'duel', name: 'DUEL VS BOT', about: 'First to 5 wins' },
+];
 
 const COLORS = ['#ffffff', '#ff6b1a', '#00d4ff', '#d63c3c', '#4caf6a', '#e8c547', '#50545c'];
 
@@ -44,6 +54,8 @@ export class UIManager {
   private material: MaterialId | null = null;
   private color = COLORS[0];
   private toastTimer = 0;
+  private bannerTimer = 0;
+  private map: MapId = 'ruins';
 
   constructor(private actions: Actions) {
     document.documentElement.lang = getLang();
@@ -63,7 +75,8 @@ export class UIManager {
         <h1><b>GUN</b> IS <i>DONE</i></h1>
         <p>${t('Modular block workshop & arcade testing range')}</p>
         <div class="row center"><button data-lang="ru">Русский</button><button data-lang="en">English</button></div>
-        <button class="primary" data-a="continue">${t('CONTINUE')}</button>
+        <button class="primary" data-a="test">${t('PLAY')}</button>
+        <button data-a="continue">${t('WORKSHOP')}</button>
         <button data-a="new">${t('NEW BUILD')}</button>
         <button data-a="load">${t('LOAD PROJECT')}</button>
         <button data-a="settings">${t('SETTINGS')}</button>
@@ -118,11 +131,22 @@ export class UIManager {
       <span class="hint">${t('Orange arrow = front · Click: place / select · Drag: rotate · Right drag: pan · R/T: turn · G: move · Arrows, PgUp/PgDn: nudge · Esc: cancel')}</span>
     </footer>
 
-    <div class="range-only">
-      <div class="bar hud"><span>${t('TIME')} <b id="time">30</b></span><span>${t('SCORE')} <b id="score">0</b></span><span>${t('HITS')} <b id="hits">0/0</b></span><span>${t('COMBO')} <b id="combo">x1</b></span><span>${t('BEST')} <b id="best">0</b></span></div>
-      <div class="range-hint">${t('Hold left button: fire · Mouse: aim · A/D: step left and right')}</div>
-      <button id="start" class="primary" data-a="start">${t('START TEST')}</button>
-      <button id="back" data-a="build">${t('← WORKSHOP')}</button>
+    <section id="modes" class="overlay" hidden><div class="card wide">
+      <h2>${t('MAP')}</h2>
+      <div class="row">${MAPS.map((m) => `<button data-map="${m.id}" class="${m.id === this.map ? 'active' : ''}">${t(m.name)}</button>`).join('')}</div>
+      <h2>${t('MODE')}</h2>
+      ${MODES.map((m) => `<button class="mode" data-mode="${m.id}"><strong>${t(m.name)}</strong><span>${t(m.about)}</span></button>`).join('')}
+      <button data-a="build">${t('← WORKSHOP')}</button>
+    </div></section>
+
+    <div class="combat-only">
+      <div class="bar hud"><span id="info"></span><span>${t('SCORE')} <b id="score">0</b></span></div>
+      <div id="vignette"></div>
+      <div id="crosshair"><i></i></div>
+      <div id="banner"></div>
+      <div class="vitals"><span>${t('HEALTH')}</span><b id="health">100</b><meter id="healthbar" min="0" max="100" low="30" high="60" optimum="100" value="100"></meter></div>
+      <div class="ammo"><b id="ammo">24</b><span>/ ${MAGAZINE}</span></div>
+      <div class="range-hint">${t('WASD: move · Shift: run · Space: jump · Mouse: aim and fire · R: reload · Esc: pause')}</div>
     </div>
 
     <section id="modal" class="overlay" hidden><div class="card"><h2 id="modal-title"></h2><div id="modal-body"></div><button data-a="close">${t('CLOSE')}</button></div></section>
@@ -154,6 +178,7 @@ export class UIManager {
     setLang(lang);
     this.render();
     this.el('menu').hidden = menuHidden;
+    this.el('modes').hidden = this.root.dataset.screen !== 'modes';
     this.actions.refresh();
     if (settingsOpen) this.settingsDialog();
   }
@@ -175,7 +200,10 @@ export class UIManager {
     setTimeout(() => el.remove(), 800);
   }
 
-  screen(name: 'menu' | 'workshop' | 'range'): void {
+  screen(name: 'menu' | 'workshop' | 'modes' | 'combat'): void {
+    this.el('modes').hidden = name !== 'modes';
+    this.el('banner').textContent = '';
+    this.el('vignette').className = '';
     this.root.dataset.screen = name;
     this.el('menu').hidden = name !== 'menu';
     this.close();
@@ -205,17 +233,49 @@ export class UIManager {
     this.root.querySelectorAll<HTMLElement>('[data-part]').forEach((b) => b.classList.toggle('active', b.dataset.part === placing));
   }
 
-  hud(time: number, score: number, hits: number, shots: number, running: boolean, combo: number, best: number): void {
-    this.el('combo').textContent = `x${Math.max(1, Math.min(5, combo))}`;
-    this.el('best').textContent = String(best);
-    this.el('time').textContent = String(Math.ceil(time));
-    this.el('score').textContent = String(score);
-    this.el('hits').textContent = `${hits}/${shots}`;
-    this.el('start').hidden = running;
+  hud(h: Hud): void {
+    const names: Record<string, string> = { wave: 'WAVE', left: 'ENEMIES', you: 'YOU', bot: 'BOT', time: 'TIME', combo: 'COMBO' };
+    this.el('info').textContent = h.info.map((item) => item.split(':')).map(([k, v]) => `${t(names[k])} ${v}`).join('   ·   ');
+    this.el('score').textContent = String(h.score);
+    this.el('health').textContent = String(h.health);
+    this.el<HTMLMeterElement>('healthbar').value = h.health;
+    this.el('ammo').textContent = h.reloading ? t('RELOAD') : String(h.ammo);
+    this.el('vignette').classList.toggle('low', h.health > 0 && h.health <= 30);
+    this.el('vignette').classList.toggle('dead', h.health === 0);
+  }
+
+  banner(key: string, value?: number): void {
+    const banner = this.el('banner');
+    banner.textContent = value === undefined ? t(key) : `${t(key)} ${value}`;
+    this.restartAnimation(banner, 'show');
+    clearTimeout(this.bannerTimer);
+    this.bannerTimer = window.setTimeout(() => banner.classList.remove('show'), 1800);
+  }
+
+  hitMarker(killed: boolean): void {
+    const cross = this.el('crosshair');
+    cross.classList.toggle('kill', killed);
+    this.restartAnimation(cross, 'hit');
+  }
+
+  hurt(): void {
+    this.restartAnimation(this.el('vignette'), 'hurt');
+  }
+
+  private restartAnimation(el: HTMLElement, name: string): void {
+    el.classList.remove(name);
+    void el.offsetWidth;
+    el.classList.add(name);
+  }
+
+  pause(): void {
+    this.open(t('PAUSE'), `<button class="primary" data-a="resume">${t('CONTINUE')}</button><button data-a="leave">${t('EXIT TO MODES')}</button>`, false);
   }
 
   results(r: Result): void {
-    this.open(t('TEST RESULTS'), `${r.record ? `<h2>${t('NEW RECORD!')}</h2>` : ''}<p class="big">${r.score}</p><p>${t('Shots')}: ${r.shots} · ${t('Hits')}: ${r.hits} · ${t('Accuracy')}: ${r.accuracy}% · ${t('Best combo')}: ${r.bestCombo}</p><button class="primary" data-a="start">${t('PLAY AGAIN')}</button>`);
+    const title = r.mode === 'arcade' ? 'TEST RESULTS' : r.mode === 'zombie' ? 'You died' : r.won ? 'VICTORY' : 'DEFEAT';
+    const detail = r.mode === 'arcade' ? '' : r.mode === 'zombie' ? `${t('WAVE')}: ${r.wave} · ${t('Kills')}: ${r.kills} · ` : `${t('Kills')}: ${r.kills} · `;
+    this.open(t(title), `${r.record ? `<h2>${t('NEW RECORD!')}</h2>` : ''}<p class="big">${r.score}</p><p>${detail}${t('Accuracy')}: ${r.accuracy}%</p><button class="primary" data-a="restart">${t('PLAY AGAIN')}</button><button data-a="leave">${t('EXIT TO MODES')}</button>`, false);
   }
 
   private onClick(e: Event): void {
@@ -224,7 +284,11 @@ export class UIManager {
     b.blur();
     const a = this.actions;
     const d = b.dataset;
-    if (d.part) a.choose(d.part as PartType);
+    if (d.map) {
+      this.map = d.map as MapId;
+      this.root.querySelectorAll('[data-map]').forEach((x) => x.classList.toggle('active', x === b));
+    } else if (d.mode) a.start(d.mode as Mode, this.map);
+    else if (d.part) a.choose(d.part as PartType);
     else if (d.view) a.view(d.view as View);
     else if (d.zoom) a.zoom(Number(d.zoom));
     else if (d.material !== undefined || d.color) {
@@ -260,7 +324,9 @@ export class UIManager {
         turn: () => a.rotate(1),
         tilt: () => a.rotate(2),
         remove: () => a.remove(),
-        start: () => a.startTest(),
+        restart: () => a.restart(),
+        resume: () => a.resume(),
+        leave: () => a.leave(),
         export: () => a.exportJson(),
         import: () => this.el<HTMLInputElement>('file').click(),
       };
@@ -303,7 +369,8 @@ export class UIManager {
     }
   }
 
-  private open(title: string, body: string): void {
+  private open(title: string, body: string, closable = true): void {
+    this.root.querySelector<HTMLElement>('#modal [data-a=close]')!.hidden = !closable;
     this.el('modal-title').textContent = title;
     this.el('modal-body').innerHTML = body;
     this.el('modal').hidden = false;

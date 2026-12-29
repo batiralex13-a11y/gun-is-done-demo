@@ -28,6 +28,10 @@ export class Sound {
     this.tone('triangle', 660 + combo * 110, 1320 + combo * 110, 0.14, 0.09);
   }
 
+  hurt(): void {
+    this.tone('square', 180, 60, 0.25, 0.08);
+  }
+
   private tone(type: OscillatorType, from: number, to: number, seconds: number, volume: number): void {
     if (!this.enabled) return;
     try {
