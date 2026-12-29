@@ -5,7 +5,7 @@ import type { ComponentFactory } from '../components/ComponentFactory';
 import { PhysicsManager } from '../physics/PhysicsManager';
 import type { Builder, Stats } from '../workshop/Builder';
 import { Humanoid, type Body, type Look } from './Humanoid';
-import { GlbZombie, zombieModelReady } from './ZombieModel';
+import { GlbHuman, GlbZombie, humanModelReady, zombieModelReady } from './ZombieModel';
 import { createMap, HALF, MAPS, type GameMap, type MapId } from './maps';
 import { Target } from './Target';
 import { Viewmodel } from './Viewmodel';
@@ -401,7 +401,10 @@ export class Arena {
 
   private spawn(look: Look): void {
     // Real model when it loaded; the primitive figure otherwise. The bot keeps its own look.
-    const body: Body = look !== 'bot' && zombieModelReady() ? new GlbZombie(look) : new Humanoid(look);
+    const body: Body =
+      look === 'bot'
+        ? humanModelReady() ? new GlbHuman(look) : new Humanoid(look)
+        : zombieModelReady() ? new GlbZombie(look) : new Humanoid(look);
     const spot = new THREE.Vector3();
     // Far from the player and not inside cover.
     for (let i = 0; i < 30; i++) {
