@@ -13,6 +13,12 @@ This is an abstract block-building game, not a model of real firearms.
 - Hit, damage, reload and death animations, synthesized sounds
 - Russian and English interface, saves, JSON export/import, Low / Medium / High graphics
 
+## Zombie model
+`public/assets/zombies/Xbot.glb` comes from the three.js examples (MIT, see `THREE-LICENSE.txt`).
+The character was originally made with Mixamo. Check Mixamo's terms before publishing it on a public site.
+Attack and death poses are added in code; the model has idle, walk and run animations.
+If the model fails to load, the game falls back to the primitive figures.
+
 ## Stack
 TypeScript, Three.js, Vite, plain HTML/CSS. Hosted as a Render Static Site.
 

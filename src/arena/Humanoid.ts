@@ -3,6 +3,17 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 export type Look = 'zombie' | 'runner' | 'brute' | 'bot';
 
+/** What the arena needs from a zombie body. Implemented by Humanoid and GlbZombie. */
+export interface Body {
+  readonly group: THREE.Group;
+  readonly scale: number;
+  readonly dead: boolean;
+  readonly gone: boolean;
+  hurt(): void;
+  die(): void;
+  update(dt: number, moving: boolean, attacking: boolean): void;
+}
+
 const capsule = (r: number, length: number, drop = 0) => new THREE.CapsuleGeometry(r, length, 4, 10).translate(0, -drop, 0);
 const rounded = (w: number, h: number, d: number, r = 0.06) => new RoundedBoxGeometry(w, h, d, 3, r);
 const ball = (r: number) => new THREE.SphereGeometry(r, 16, 12);
@@ -41,7 +52,7 @@ interface Limb {
 }
 
 /** A person built from rounded parts. Zombies are hunched, torn and each a little different. Faces +Z. */
-export class Humanoid {
+export class Humanoid implements Body {
   readonly group = new THREE.Group();
   readonly scale: number;
   private body = new THREE.Group();
