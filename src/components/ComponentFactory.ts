@@ -49,6 +49,11 @@ function shapes(type: PartType): THREE.BufferGeometry[][] {
     case 'machete':
       // Long single-edged blade, a grip and a tip that is slightly rounded.
       return [[box(4.6, 0.4, 1.2, 0.9), box(1.0, 0.3, 1.0, 3.5, -0.05), box(1.5, 0.7, 1.4, -1.85), box(0.5, 0.5, 1.6, -2.6)]];
+    case 'chainsaw':
+      // Bar and chain out front, a heavy body, and a rear handle.
+      return [[box(3.4, 1.6, 1.6, -1.6), box(3.6, 0.3, 0.5, 1.9, 0.2), box(3.6, 0.15, 0.2, 1.9, 0.5), box(1.4, 0.4, 1.8, -3.3, 1.1)]];
+    case 'fuelTank':
+      return [[box(2, 1.8, 2), box(0.8, 0.4, 0.8, 0, 1.1)]];
     case 'axeHead':
       // Flat blade with a bit at the front, and a short socket for the haft.
       return [[box(1.6, 2.4, 0.5, 0.5, 0.4), box(0.6, 1.8, 0.5, 1.4, 0.3), box(1.0, 0.8, 0.7, -0.6, -0.4)]];

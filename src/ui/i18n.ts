@@ -20,7 +20,7 @@ const RU: Record<string, string> = {
   'Wooden Block': 'Деревянный блок', 'Metal Block': 'Металлический блок', 'Metal Barrel': 'Металлический ствол',
   'Wooden Handle': 'Деревянная рукоять', 'Metal Plate': 'Металлическая пластина', 'Plastic Connector': 'Пластиковый соединитель',
   'Mechanical Module': 'Механический модуль', 'Energy Module': 'Энергомодуль',
-  'Knife Blade': 'Нож', 'Machete': 'Мачете', 'Axe Head': 'Топор',
+  'Knife Blade': 'Нож', 'Machete': 'Мачете', 'Axe Head': 'Топор', 'Chainsaw': 'Бензопила', 'Fuel Tank': 'Бензобак',
   Wood: 'Дерево', Steel: 'Сталь', Aluminum: 'Алюминий', Plastic: 'Пластик', Copper: 'Медь',
   Parts: 'Деталей', Weight: 'Вес', Power: 'Мощность', 'Fire rate': 'Скорострельность', Accuracy: 'Точность', Stability: 'Стабильность',
   Assembly: 'Сборка', Connected: 'Соединена', 'separate pieces': 'отдельных частей', 'Nothing selected': 'Ничего не выбрано', Placing: 'Ставим',

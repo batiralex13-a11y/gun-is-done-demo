@@ -302,6 +302,7 @@ export class Game {
         this.held.add(e.code);
         this.readKeys();
         if (e.code === 'KeyR') this.arena.startReload();
+        if (e.code === 'KeyF') this.arena.melee();
         if (e.code === 'Space') this.arena.jump();
       }
       return;

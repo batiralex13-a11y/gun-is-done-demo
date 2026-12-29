@@ -13,6 +13,8 @@ export interface PlacedPart {
   rot: Vec3;
 }
 
+const MELEE: PartType[] = ['knifeBlade', 'machete', 'axeHead', 'chainsaw'];
+
 export interface Stats {
   parts: number;
   weight: number;
@@ -22,6 +24,11 @@ export interface Stats {
   stability: number;
   pieces: number;
   hasBarrel: boolean;
+  /** Summed power of the melee parts (knife, machete, axe, chainsaw). */
+  melee: number;
+  hasChainsaw: boolean;
+  /** Number of fuel tanks in the build. */
+  fuel: number;
 }
 
 /** The construction model: no rendering here, so it is easy to test. */
@@ -111,7 +118,7 @@ export class Builder {
   }
 
   stats(): Stats {
-    const s: Stats = { parts: this.parts.length, weight: 0, power: 10, fireRate: 2, accuracy: 30, stability: 10, pieces: 0, hasBarrel: false };
+    const s: Stats = { parts: this.parts.length, weight: 0, power: 10, fireRate: 2, accuracy: 30, stability: 10, pieces: 0, hasBarrel: false, melee: 0, hasChainsaw: false, fuel: 0 };
     for (const p of this.parts) {
       const d = partDef(p.type);
       s.weight += d.size[0] * d.size[1] * d.size[2] * 0.05 * MATERIALS[p.material].density;
@@ -120,6 +127,9 @@ export class Builder {
       s.accuracy += d.accuracy;
       s.stability += d.stability;
       if (p.type === 'barrel') s.hasBarrel = true;
+      if (MELEE.includes(p.type)) s.melee += d.power;
+      if (p.type === 'chainsaw') s.hasChainsaw = true;
+      if (p.type === 'fuelTank') s.fuel++;
     }
     const clamp = (v: number, max: number) => Math.round(Math.min(max, Math.max(0, v)) * 10) / 10;
     s.weight = clamp(s.weight, 999);

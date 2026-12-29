@@ -3,7 +3,7 @@ import type { MaterialId } from '../materials/MaterialManager';
 export type PartType =
   | 'woodBlock' | 'metalBlock' | 'barrel' | 'handle'
   | 'plate' | 'connector' | 'mechanical' | 'energy'
-  | 'knifeBlade' | 'machete' | 'axeHead';
+  | 'knifeBlade' | 'machete' | 'axeHead' | 'chainsaw' | 'fuelTank';
 
 export interface PartDef {
   id: PartType;
@@ -31,6 +31,10 @@ export const CATALOG: PartDef[] = [
   { id: 'knifeBlade', name: 'Knife Blade', size: [4, 2, 2], material: 'steel', power: 3, fireRate: 0, accuracy: 4, stability: 2 },
   { id: 'machete', name: 'Machete', size: [6, 2, 2], material: 'steel', power: 6, fireRate: 0, accuracy: 2, stability: 3 },
   { id: 'axeHead', name: 'Axe Head', size: [3, 3, 2], material: 'steel', power: 8, fireRate: 0, accuracy: 0, stability: 6 },
+  // Chainsaw attachment: heavy melee part that needs a fuel tank in the build to run.
+  { id: 'chainsaw', name: 'Chainsaw', size: [8, 3, 2], material: 'steel', power: 10, fireRate: 0, accuracy: 0, stability: 0 },
+  // Fuel block: holds the charge for a chainsaw.
+  { id: 'fuelTank', name: 'Fuel Tank', size: [2, 2, 2], material: 'plastic', power: 0, fireRate: 0, accuracy: 0, stability: 2 },
 ];
 
 export const partDef = (id: PartType): PartDef => CATALOG.find((p) => p.id === id)!;

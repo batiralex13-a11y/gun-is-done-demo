@@ -19,6 +19,7 @@ const ARCADE_TIME = 45;
 const DUEL_GOAL = 5;
 const BOT_MAGAZINE = 12;
 const BOT_RELOAD = 1.8;
+const FUEL_CHARGES = 30;
 
 export interface Result {
   mode: Mode;
@@ -94,6 +95,7 @@ export class Arena {
   private health = 100;
   private ammo = MAGAZINE;
   private reload = 0;
+  private fuelLeft = 0;
   private reloadTime = 1.4;
   private cooldown = 0;
   private shake = 0;
@@ -167,6 +169,7 @@ export class Arena {
     this.mode = mode;
     this.select(map);
     this.stats = builder.stats();
+    this.fuelLeft = this.stats.fuel * FUEL_CHARGES;
     this.reloadTime = 1.1 + Math.min(1.2, this.stats.weight / 30);
     this.viewmodel.prepare(builder);
     this.yaw = this.pitch = this.velocityY = this.height = this.shake = this.deathTime = 0;
@@ -234,7 +237,11 @@ export class Arena {
         }
       }
       this.cooldown -= dt;
-      if (this.input.fire && this.cooldown <= 0 && this.reload === 0) this.shoot();
+      if (this.input.fire && this.cooldown <= 0 && this.reload === 0) {
+        // A build without a barrel but with a blade swings it instead of firing.
+        if (!this.stats.hasBarrel && this.stats.melee > 0) this.swing();
+        else this.shoot();
+      }
     } else {
       this.deathTime += dt;
     }
@@ -304,6 +311,25 @@ export class Arena {
     return this.wallDistance(ray, length + 1) <= length || Math.abs(b.x) > HALF + 6 || Math.abs(b.z) > HALF + 6;
   };
 
+  /** Melee: a short forward strike that hits every enemy in reach. The chainsaw burns fuel and needs a tank. */
+  melee(): void {
+    if (this.running && this.cooldown <= 0 && this.health > 0 && this.stats.melee > 0 && !this.stats.hasBarrel) this.swing();
+  }
+
+  private swing(): void {
+    const chainsaw = this.stats.hasChainsaw;
+    if (chainsaw && this.fuelLeft <= 0) return;
+    this.cooldown = chainsaw ? 0.35 : 0.5;
+    if (chainsaw) this.fuelLeft--;
+    this.viewmodel.shoot();
+    const range = chainsaw ? 2.4 : 2.0;
+    const eye = this.camera.position.clone();
+    const forward = this.camera.getWorldDirection(new THREE.Vector3());
+    const tip = eye.clone().addScaledVector(forward, range);
+    const damage = 8 + this.stats.melee * 2.5;
+    for (const e of this.enemies) this.strike(e, eye, tip, damage);
+  }
+
   private shoot(): void {
     if (this.ammo <= 0) return this.startReload();
     this.ammo--;
@@ -372,7 +398,7 @@ export class Arena {
     this.onGunshot(THREE.MathUtils.clamp(to.dot(right) / (distance || 1), -1, 1), 1 / (1 + distance * 0.1));
   }
 
-  private strike(e: Enemy, a: THREE.Vector3, b: THREE.Vector3): boolean {
+  private strike(e: Enemy, a: THREE.Vector3, b: THREE.Vector3, damage?: number): boolean {
     if (e.body.dead) return false;
     const s = e.body.scale;
     const path = new THREE.Line3(a, b);
@@ -383,7 +409,7 @@ export class Arena {
     const headshot = near(1.76, 0.27);
     if (!headshot && !near(1.2, 0.42) && !near(0.55, 0.36)) return false;
     this.hits++;
-    e.health -= (14 + this.stats.power * 0.7) * (headshot ? 2.2 : 1);
+    e.health -= (damage ?? 14 + this.stats.power * 0.7) * (headshot ? 2.2 : 1);
     e.body.hurt();
     const killed = e.health <= 0;
     if (killed) {
