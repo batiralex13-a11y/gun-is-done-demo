@@ -12,6 +12,7 @@ import type { Body, Look } from './Humanoid';
 let zombieSource: GLTF | null = null;
 let marineSource: GLTF | null = null;
 let humanSource: GLTF | null = null;
+let walkerSource: GLTF | null = null;
 
 export async function loadZombieModel(url: string): Promise<void> {
   zombieSource = await new GLTFLoader().loadAsync(url);
@@ -21,6 +22,11 @@ export async function loadMarineModel(url: string): Promise<void> {
   marineSource = await new GLTFLoader().loadAsync(url);
 }
 
+/** Walker.glb: a zombie with its own mesh, rig and a Mixamo walk clip. Runners play the same clip faster. */
+export async function loadWalkerModel(url: string): Promise<void> {
+  walkerSource = await new GLTFLoader().loadAsync(url);
+}
+
 export async function loadHumanModel(url: string): Promise<void> {
   humanSource = await new GLTFLoader().loadAsync(url);
 }
@@ -28,6 +34,7 @@ export async function loadHumanModel(url: string): Promise<void> {
 export const zombieModelReady = (): boolean => zombieSource !== null;
 export const marineModelReady = (): boolean => marineSource !== null;
 export const humanModelReady = (): boolean => humanSource !== null;
+export const walkerModelReady = (): boolean => walkerSource !== null;
 
 const TINTS = [0x7d8f6a, 0x6e7d66, 0x8c8a74, 0x5f6e6a, 0x7a6f5c, 0x88937a];
 const MARINE_TINTS = [0x9aa58a, 0x8f9a80, 0xa39d86];
@@ -313,4 +320,99 @@ function makeRifle(handScale: number): THREE.Group {
   rifle.position.set(0, 0.02, 0.06).multiplyScalar(1 / handScale);
   rifle.scale.setScalar(1 / handScale);
   return rifle;
+}
+
+/** Picks the zombie body for a figure: the walker for runners and half the rest, the rigged zombies otherwise. */
+export function createZombie(look: Look): Body | null {
+  if (look !== 'brute' && walkerSource && (look === 'runner' || Math.random() < 0.5)) return new GlbWalker(look);
+  if (zombieSource || marineSource) return new GlbZombie(look);
+  return null;
+}
+
+/** Walker zombie driven by its own walk clip. The clip's root drift is removed, so the arena sets the speed. */
+export class GlbWalker implements Body {
+  readonly group = new THREE.Group();
+  readonly scale: number;
+  private model: THREE.Object3D;
+  private mixer: THREE.AnimationMixer;
+  private action: THREE.AnimationAction;
+  private hips: THREE.Object3D | null;
+  private hipsRest: THREE.Vector3 | null = null;
+  private arms: THREE.Object3D[] = [];
+  private materials: THREE.MeshStandardMaterial[] = [];
+  private speed = 0;
+  private flinch = 0;
+  private dying = 0;
+  private look: Look;
+  private phase = Math.random() * 6;
+
+  constructor(look: Look) {
+    const src = walkerSource;
+    if (!src) throw new Error('Walker model is not loaded');
+    this.look = look;
+    this.scale = look === 'runner' ? 0.95 : 0.95 + Math.random() * 0.1;
+
+    this.model = cloneTinted(src.scene, [0xffffff, 0xe0e4d0, 0xd0c8b8], 1, 0.7, this.materials);
+    this.group.add(this.model);
+    this.group.scale.setScalar(this.scale);
+
+    this.mixer = new THREE.AnimationMixer(this.model);
+    this.action = this.mixer.clipAction(src.animations[0]);
+    this.action.play();
+
+    this.hips = this.model.getObjectByName('mixamorigHips') ?? null;
+    if (this.hips) this.hipsRest = this.hips.position.clone();
+    for (const side of ['Left', 'Right']) {
+      const up = this.model.getObjectByName(`mixamorig${side}Arm`);
+      if (up) this.arms.push(up);
+    }
+  }
+
+  get dead(): boolean {
+    return this.dying > 0;
+  }
+
+  get gone(): boolean {
+    return this.dying > 2.2;
+  }
+
+  hurt(): void {
+    this.flinch = 1;
+  }
+
+  die(): void {
+    this.dying = Math.max(this.dying, 0.001);
+    this.mixer.stopAllAction();
+  }
+
+  update(dt: number, moving: boolean, attacking: boolean): void {
+    this.flinch = Math.max(0, this.flinch - dt * 5);
+    for (const m of this.materials) m.emissive.setRGB(this.flinch * 0.8, this.flinch * 0.06, this.flinch * 0.04);
+
+    if (this.dying > 0) {
+      this.dying += dt;
+      fallForward(this.model, this.dying);
+      return;
+    }
+
+    // Walk speed eases toward the target; standing still freezes the clip on its first pose.
+    const target = moving ? (this.look === 'runner' ? 2.1 : 1) : 0;
+    this.speed += (target - this.speed) * Math.min(1, dt * 6);
+    this.action.timeScale = this.speed;
+    this.mixer.update(dt);
+
+    // Remove the clip's drift from the hips, so the figure stays where the arena moves it.
+    if (this.hips && this.hipsRest) {
+      this.hips.position.x = this.hipsRest.x;
+      this.hips.position.z = this.hipsRest.z;
+    }
+
+    // Attacks swing both arms forward over the clip's pose (positive X reaches forward on this rig).
+    if (attacking) {
+      this.phase += dt * 4;
+      const reach = 0.9 + Math.sin(this.phase * 3) * 0.25;
+      const delta = new THREE.Quaternion().setFromEuler(new THREE.Euler(reach, 0, 0));
+      for (const arm of this.arms) arm.quaternion.multiply(delta);
+    }
+  }
 }

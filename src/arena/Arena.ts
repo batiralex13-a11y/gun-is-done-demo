@@ -5,7 +5,7 @@ import type { ComponentFactory } from '../components/ComponentFactory';
 import { PhysicsManager } from '../physics/PhysicsManager';
 import type { Builder, Stats } from '../workshop/Builder';
 import { Humanoid, type Body, type Look } from './Humanoid';
-import { GlbHuman, GlbZombie, humanModelReady, marineModelReady, zombieModelReady } from './ZombieModel';
+import { GlbHuman, createZombie, humanModelReady } from './ZombieModel';
 import { createMap, HALF, MAPS, type GameMap, type MapId } from './maps';
 import { Target } from './Target';
 import { Viewmodel } from './Viewmodel';
@@ -416,7 +416,7 @@ export class Arena {
     const body: Body =
       look === 'bot'
         ? humanModelReady() ? new GlbHuman(look) : new Humanoid(look)
-        : zombieModelReady() || marineModelReady() ? new GlbZombie(look) : new Humanoid(look);
+        : createZombie(look) ?? new Humanoid(look);
     const spot = new THREE.Vector3();
     // Far from the player and not inside cover.
     for (let i = 0; i < 30; i++) {
