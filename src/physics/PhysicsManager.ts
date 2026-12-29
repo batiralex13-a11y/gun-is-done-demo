@@ -28,6 +28,9 @@ export class PhysicsManager {
 
   constructor(private scene: THREE.Scene) {}
 
+  /** Called for every bolt that expires or reaches the back wall without a hit. */
+  onMiss: () => void = () => {};
+
   get activeBolts(): number {
     return this.bolts.length;
   }
@@ -48,7 +51,8 @@ export class PhysicsManager {
       bolt.life -= dt;
       const hit = targets.some((t) => t.test(from, bolt.mesh.position));
       if (hit) this.burst(bolt.mesh.position);
-      const alive = !hit && bolt.life > 0;
+      const alive = !hit && bolt.life > 0 && bolt.mesh.position.z > -25.8 && bolt.mesh.position.y > 0;
+      if (!alive && !hit) this.onMiss();
       if (!alive) this.scene.remove(bolt.mesh);
       return alive;
     });

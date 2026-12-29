@@ -10,6 +10,8 @@ This is an abstract block-building game, not a model of real firearms.
 - 5 materials (wood, steel, aluminum, plastic, copper) and 7 colors
 - Construction stats
 - Shooting range: 30 s test, moving targets, energy bolts, score and accuracy
+- Russian and English interface, sound effects
+- Third-person range: combo multiplier, best score, A/D to step sideways
 - Saved projects, autosave, JSON export/import (localStorage)
 - Instancing, procedural PBR textures, planar reflections, bloom, light beams, color grading
 - Low / Medium / High graphics settings
@@ -31,7 +33,7 @@ Pushes to `main` deploy automatically.
 `src/materials` · `src/shooting-range` · `src/physics` · `src/storage` · `src/ui` · `src/graphics` rendering
 
 ## Status
-First playable prototype. Desktop only, no sound.
+First playable prototype. Desktop only.
 
 ## Roadmap
-Sound, part upgrades, more parts and range modes; later an Unreal Engine 5 version with multiplayer.
+Part upgrades, more parts and range modes; later an Unreal Engine 5 version with multiplayer.

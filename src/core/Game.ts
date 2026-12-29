@@ -4,10 +4,12 @@ import { ComponentFactory } from '../components/ComponentFactory';
 import { MaterialManager } from '../materials/MaterialManager';
 import { ShootingRange } from '../shooting-range/ShootingRange';
 import { SaveManager } from '../storage/SaveManager';
+import { t } from '../ui/i18n';
 import { UIManager, type Actions } from '../ui/UIManager';
 import { Workshop } from '../workshop/Workshop';
 import { CameraController } from './CameraController';
 import { SceneManager, type Quality } from './SceneManager';
+import { Sound } from './Sound';
 
 /** A starter construction so the first launch is not an empty bench. */
 const STARTER = JSON.stringify({
@@ -24,12 +26,15 @@ export class Game {
   private workshop = new Workshop(this.factory);
   private range = new ShootingRange(this.factory);
   private saves = new SaveManager();
+  private sound = new Sound();
   private view: SceneManager;
   private cameras: CameraController;
   private ui: UIManager;
   private mode: 'menu' | 'workshop' | 'range' = 'menu';
   private pointer = new THREE.Raycaster();
   private down = new THREE.Vector2();
+  private cursor = new THREE.Vector2(0, 0.1);
+  private held = new Set<string>();
 
   constructor(container: HTMLElement) {
     this.cameras = new CameraController(container);
@@ -46,6 +51,12 @@ export class Game {
       this.workshop.builder.load(STARTER, false);
     }
     this.range.onFinish = (result) => this.ui.results(result);
+    this.range.onShot = () => this.sound.shot();
+    this.range.onHit = (points, combo, at) => {
+      this.sound.hit(Math.min(5, combo));
+      const p = at.project(this.range.camera);
+      this.ui.popup(((p.x + 1) / 2) * innerWidth, ((1 - p.y) / 2) * innerHeight, `+${points}`);
+    };
 
     this.view.setQuality(this.storedQuality());
     this.bindInput();
@@ -60,7 +71,8 @@ export class Game {
     if (this.mode === 'range') {
       const r = this.range;
       r.update(dt, time);
-      this.ui.hud(r.timeLeft, r.score, r.hits, r.shots, r.running);
+      r.aimAt(this.aimRay());
+      this.ui.hud(r.timeLeft, r.score, r.hits, r.shots, r.running, r.combo, r.best);
       this.view.render(r.scene, r.camera);
     } else {
       this.cameras.controls.update();
@@ -69,9 +81,17 @@ export class Game {
     }
   }
 
+  /** Re-aim every frame: targets move and the camera steps sideways. */
+  private aimRay(): THREE.Ray {
+    this.pointer.setFromCamera(this.cursor, this.range.camera);
+    return this.pointer.ray;
+  }
+
   private setMode(mode: 'menu' | 'workshop' | 'range'): void {
     this.mode = mode;
     this.workshop.cancel();
+    this.held.clear();
+    this.range.strafe = 0;
     this.range.firing = false;
     this.cameras.controls.enabled = mode === 'workshop';
     this.ui.screen(mode);
@@ -105,7 +125,7 @@ export class Game {
       menu: () => this.setMode('menu'),
       build: () => this.setMode('workshop'),
       test: () => {
-        if (!w().builder.stats().hasBarrel) return this.ui.toast('Add a Metal Barrel to run a test');
+        if (!w().builder.stats().hasBarrel) return this.ui.toast(t('Add a Metal Barrel to run a test'));
         w().cancel();
         this.range.prepare(w().builder);
         this.setMode('range');
@@ -114,7 +134,7 @@ export class Game {
         this.ui.close();
         this.range.start();
       },
-      save: (name) => this.ui.toast(this.saves.save(name, w().builder.serialize()) ? `Saved "${name}"` : 'Browser storage is unavailable'),
+      save: (name) => this.ui.toast(this.saves.save(name, w().builder.serialize()) ? `${t('Saved')}: ${name}` : t('Browser storage is unavailable')),
       load: (project) => this.loadJson(project.data),
       deleteProject: (name) => this.saves.remove(name),
       projects: () => this.saves.list(),
@@ -126,6 +146,11 @@ export class Game {
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
       },
       importJson: (text) => this.loadJson(text),
+      sound: (on) => {
+        if (on !== undefined) this.sound.set(on);
+        return this.sound.enabled;
+      },
+      refresh: () => w().onUpdate(),
       choose: (type) => w().choose(type),
       paint: (material, color) => w().paint(material, color),
       rotate: (axis) => w().rotate(axis),
@@ -154,9 +179,9 @@ export class Game {
       this.workshop.cancel();
       this.workshop.builder.load(json);
       this.setMode('workshop');
-      this.ui.toast('Project loaded');
+      this.ui.toast(t('Project loaded'));
     } catch {
-      this.ui.toast('This file is not a valid construction');
+      this.ui.toast(t('This file is not a valid construction'));
     }
   }
 
@@ -164,7 +189,8 @@ export class Game {
     const canvas = this.view.renderer.domElement;
     const ray = (e: PointerEvent) => {
       const camera = this.mode === 'range' ? this.range.camera : this.cameras.camera;
-      this.pointer.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
+      this.cursor.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+      this.pointer.setFromCamera(this.cursor, camera);
       return this.pointer.ray;
     };
     canvas.addEventListener('pointerdown', (e) => {
@@ -185,6 +211,19 @@ export class Game {
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('keydown', (e) => this.onKey(e));
+    addEventListener('keyup', (e) => this.strafe(e.code, false));
+    addEventListener('blur', () => {
+      this.held.clear();
+      this.range.strafe = 0;
+      this.range.firing = false;
+    });
+  }
+
+  private strafe(code: string, pressed: boolean): void {
+    if (pressed) this.held.add(code);
+    else this.held.delete(code);
+    const any = (...codes: string[]) => (codes.some((c) => this.held.has(c)) ? 1 : 0);
+    this.range.strafe = any('KeyD', 'ArrowRight') - any('KeyA', 'ArrowLeft');
   }
 
   private onKey(e: KeyboardEvent): void {
@@ -194,6 +233,7 @@ export class Game {
       else this.workshop.cancel();
       return;
     }
+    if (this.mode === 'range') this.strafe(e.code, true);
     if (this.mode !== 'workshop' || this.ui.modalOpen) return;
     const w = this.workshop;
     if (e.ctrlKey || e.metaKey) {

@@ -7,7 +7,7 @@ export const RADIUS = 0.75;
 export class Target implements Hittable {
   readonly group = new THREE.Group();
   private down = 0;
-  onHit: (points: number) => void = () => {};
+  onHit: (points: number, at: THREE.Vector3) => void = () => {};
 
   constructor(
     private x: number,
@@ -41,6 +41,14 @@ export class Target implements Hittable {
     if (this.down > 0 && (this.down -= dt) <= 0) this.group.visible = true;
   }
 
+  /** Where an aiming ray crosses this target, if it does. */
+  pick(ray: THREE.Ray): THREE.Vector3 | null {
+    if (!this.group.visible) return null;
+    const c = this.group.position;
+    const hit = ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -c.z), new THREE.Vector3());
+    return hit && hit.distanceTo(c) <= RADIUS ? hit : null;
+  }
+
   test(a: THREE.Vector3, b: THREE.Vector3): boolean {
     const c = this.group.position;
     if (!this.group.visible || a.z < c.z || b.z > c.z) return false;
@@ -48,7 +56,7 @@ export class Target implements Hittable {
     const off = Math.hypot(a.x + (b.x - a.x) * t - c.x, a.y + (b.y - a.y) * t - c.y);
     if (off > RADIUS) return false;
     const ring = 4 - Math.min(3, Math.floor((off / RADIUS) * 4));
-    this.onHit(Math.round(ring * 10 * (-c.z / 8)));
+    this.onHit(Math.round(ring * 10 * (-c.z / 8)), c.clone());
     this.group.visible = false;
     this.down = 1.2;
     return true;
