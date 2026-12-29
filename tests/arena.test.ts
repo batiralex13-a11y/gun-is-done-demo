@@ -11,6 +11,8 @@ builder.add({ type: 'barrel', material: 'steel', color: '#ffffff', pos: [0, 4, 0
 builder.add({ type: 'energy', material: 'copper', color: '#ffffff', pos: [-3, 4, 0], rot: [0, 0, 0] });
 const arena = new Arena(new ComponentFactory(new MaterialManager()));
 let result: Result | null = null;
+const heard = new Set<string>();
+arena.onVoice = (kind) => heard.add(kind);
 arena.onEnd = (r) => (result = r);
 
 // Turns the camera towards a world point through the same look() the mouse uses.
@@ -74,4 +76,5 @@ for (let i = 0; i < 300 * 60 && !result; i++) {
 }
 console.log('duel played', finished(), arena.hud());
 assert(arena.hud().score > 0, 'the bot can be destroyed');
+assert.deepStrictEqual([...heard].sort(), ['attack', 'death', 'moan'], 'zombies use all three voices');
 console.log('ALL PASSED');

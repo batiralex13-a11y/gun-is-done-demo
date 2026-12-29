@@ -8,6 +8,7 @@ import { Humanoid, type Look } from './Humanoid';
 import { createMap, HALF, MAPS, type GameMap, type MapId } from './maps';
 import { Target } from './Target';
 import { Viewmodel } from './Viewmodel';
+import type { Voice } from '../core/voices';
 
 export type Mode = 'arcade' | 'zombie' | 'duel';
 
@@ -42,6 +43,8 @@ interface Enemy {
   damage: number;
   cooldown: number;
   side: number;
+  pitch: number;
+  moanIn: number;
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -60,6 +63,8 @@ export class Arena {
   onBanner: (key: string, value?: number) => void = () => {};
   onEnd: (result: Result) => void = () => {};
   running = false;
+  onVoice: (kind: Voice, volume: number, pan: number, pitch: number) => void = () => {};
+  private voiceGap = 0;
 
   private maps = new Map<MapId, GameMap>();
   private floor = createReflectiveFloor(HALF * 4, 1024);
@@ -346,6 +351,14 @@ export class Arena {
     );
   }
 
+  private speak(e: Enemy, kind: Voice): void {
+    if (this.mode !== 'zombie') return;
+    const to = e.body.group.position.clone().sub(this.camera.position);
+    const distance = to.length();
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    this.onVoice(kind, 1 / (1 + distance * 0.12), THREE.MathUtils.clamp(to.dot(right) / (distance || 1), -1, 1), e.pitch);
+  }
+
   private strike(e: Enemy, a: THREE.Vector3, b: THREE.Vector3): boolean {
     if (e.body.dead) return false;
     const s = e.body.scale;
@@ -362,6 +375,7 @@ export class Arena {
     const killed = e.health <= 0;
     if (killed) {
       e.body.die();
+      this.speak(e, 'death');
       this.kills++;
       this.score += (headshot ? 150 : 100) * (this.mode === 'duel' ? 3 : 1);
       if (this.mode === 'duel') this.onBanner('Bot destroyed');
@@ -397,10 +411,15 @@ export class Arena {
     this.scene.add(body.group);
     const w = this.wave;
     const base = look === 'runner' ? { health: 45, speed: 3.4, damage: 8 } : look === 'brute' ? { health: 220, speed: 1.3, damage: 28 } : look === 'bot' ? { health: 100, speed: 2.8, damage: 0 } : { health: 70, speed: 1.8, damage: 13 };
-    this.enemies.push({ body, health: base.health + w * 6, speed: base.speed + w * 0.08, damage: base.damage, cooldown: 1.5, side: 1 });
+    this.enemies.push({ body, health: base.health + w * 6, speed: base.speed + w * 0.08, damage: base.damage, cooldown: 1.5,
+      side: 1,
+      pitch: (look === 'brute' ? 0.65 : look === 'runner' ? 1.35 : 1) * (0.85 + Math.random() * 0.3),
+      moanIn: Math.random() * 4,
+    });
   }
 
   private updateEnemies(dt: number): void {
+    this.voiceGap -= dt;
     const player = this.camera.position.clone().setY(0);
     for (const e of this.enemies) {
       const p = e.body.group.position;
@@ -438,6 +457,7 @@ export class Arena {
         attacking = true;
         if (e.cooldown <= 0 && this.health > 0) {
           e.cooldown = 1;
+          this.speak(e, 'attack');
           this.damage(e.damage);
         }
       }
@@ -456,6 +476,13 @@ export class Arena {
           const d = gap.length();
           if (other !== e && !other.body.dead && d > 0 && d < 0.7) p.addScaledVector(gap, (0.7 - d) / d / 2);
         }
+      }
+      // Moans, spaced out so that a horde does not turn into noise.
+      e.moanIn -= dt;
+      if (this.mode === 'zombie' && e.moanIn <= 0 && this.voiceGap <= 0) {
+        this.speak(e, 'moan');
+        e.moanIn = 3 + Math.random() * 5;
+        this.voiceGap = 0.45;
       }
       e.body.update(dt, moving, attacking);
     }

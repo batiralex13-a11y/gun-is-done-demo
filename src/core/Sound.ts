@@ -1,3 +1,5 @@
+import { playVoice, type Voice } from './voices';
+
 /** Tiny synthesized effects, so no audio files are needed. */
 export class Sound {
   enabled = true;
@@ -30,6 +32,18 @@ export class Sound {
 
   hurt(): void {
     this.tone('square', 180, 60, 0.25, 0.08);
+  }
+
+  /** Undead voices, placed by distance and direction. */
+  voice(kind: Voice, volume: number, pan: number, pitch: number): void {
+    if (!this.enabled) return;
+    try {
+      const ctx = (this.context ??= new AudioContext());
+      void ctx.resume();
+      playVoice(ctx, kind, volume, pan, pitch);
+    } catch {
+      /* audio unavailable */
+    }
   }
 
   private tone(type: OscillatorType, from: number, to: number, seconds: number, volume: number): void {

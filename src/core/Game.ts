@@ -59,6 +59,7 @@ export class Game {
       this.sound.hit(killed ? 4 : 1);
       this.ui.hitMarker(killed);
     };
+    this.arena.onVoice = (kind, volume, pan, pitch) => this.sound.voice(kind, volume, pan, pitch);
     this.arena.onHurt = () => {
       this.sound.hurt();
       this.ui.hurt();
