@@ -43,6 +43,15 @@ function shapes(type: PartType): THREE.BufferGeometry[][] {
         [box(0.6, 2, 2, -1.2), box(0.6, 2, 2, 1.2), box(3, 0.4, 2, 0, -0.8), box(3, 0.3, 0.8, 0, 0.85)],
         [tube(0.6, 1.8)],
       ];
+    case 'knifeBlade':
+      // Short blade with a tapered tip, a crossguard and a grip behind it.
+      return [[box(2.6, 0.5, 1.2, 0.4), box(0.9, 0.3, 0.8, 2.1, -0.05), box(0.25, 1.2, 1.5, -0.95), box(1.2, 0.6, 1.0, -1.7)]];
+    case 'machete':
+      // Long single-edged blade, a grip and a tip that is slightly rounded.
+      return [[box(4.6, 0.4, 1.2, 0.9), box(1.0, 0.3, 1.0, 3.5, -0.05), box(1.5, 0.7, 1.4, -1.85), box(0.5, 0.5, 1.6, -2.6)]];
+    case 'axeHead':
+      // Flat blade with a bit at the front, and a short socket for the haft.
+      return [[box(1.6, 2.4, 0.5, 0.5, 0.4), box(0.6, 1.8, 0.5, 1.4, 0.3), box(1.0, 0.8, 0.7, -0.6, -0.4)]];
   }
 }
 

@@ -2,7 +2,8 @@ import type { MaterialId } from '../materials/MaterialManager';
 
 export type PartType =
   | 'woodBlock' | 'metalBlock' | 'barrel' | 'handle'
-  | 'plate' | 'connector' | 'mechanical' | 'energy';
+  | 'plate' | 'connector' | 'mechanical' | 'energy'
+  | 'knifeBlade' | 'machete' | 'axeHead';
 
 export interface PartDef {
   id: PartType;
@@ -26,6 +27,10 @@ export const CATALOG: PartDef[] = [
   { id: 'connector', name: 'Plastic Connector', size: [2, 1, 2], material: 'plastic', power: 0, fireRate: 1, accuracy: 0, stability: 3 },
   { id: 'mechanical', name: 'Mechanical Module', size: [4, 3, 2], material: 'aluminum', power: 2, fireRate: 3, accuracy: 0, stability: 4 },
   { id: 'energy', name: 'Energy Module', size: [3, 2, 2], material: 'copper', power: 14, fireRate: 1, accuracy: 0, stability: 0 },
+  // Cold weapons: melee parts that can be bolted onto a build like any other piece.
+  { id: 'knifeBlade', name: 'Knife Blade', size: [4, 2, 2], material: 'steel', power: 3, fireRate: 0, accuracy: 4, stability: 2 },
+  { id: 'machete', name: 'Machete', size: [6, 2, 2], material: 'steel', power: 6, fireRate: 0, accuracy: 2, stability: 3 },
+  { id: 'axeHead', name: 'Axe Head', size: [3, 3, 2], material: 'steel', power: 8, fireRate: 0, accuracy: 0, stability: 6 },
 ];
 
 export const partDef = (id: PartType): PartDef => CATALOG.find((p) => p.id === id)!;
