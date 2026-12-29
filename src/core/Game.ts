@@ -59,7 +59,12 @@ export class Game {
       this.sound.hit(killed ? 4 : 1);
       this.ui.hitMarker(killed);
     };
-    this.arena.onVoice = (kind, volume, pan, pitch) => this.sound.voice(kind, volume, pan, pitch);
+    // Bosses roar with the recorded growl when it loaded; everything else uses the synthesized voices.
+    this.sound.loadClip('growl', `${import.meta.env.BASE_URL}assets/sounds/growl.mp3`);
+    this.arena.onVoice = (kind, volume, pan, pitch) =>
+      kind === 'roar' && this.sound.hasClip('growl')
+        ? this.sound.clip('growl', volume, pan, pitch)
+        : this.sound.voice(kind, volume, pan, pitch);
     this.arena.onGunshot = (pan, volume) => this.sound.gun(pan, volume);
     this.arena.onHurt = () => {
       this.sound.hurt();

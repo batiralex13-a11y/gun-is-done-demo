@@ -4,15 +4,21 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { Body, Look } from './Humanoid';
 
 /*
- * Two skinned models, each loaded once and cloned per figure:
- * - Zombie2.glb: the zombie mesh (Blender export, no clips). Its motion is procedural: legs swing, arms reach, head hangs.
- * - Xbot.glb: a human (three.js examples, MIT). Used for bots, with its idle/walk/run clips and a rifle in the right hand.
+ * Skinned models, each loaded once and cloned per figure:
+ * - Zombie2.glb: a zombie from a Blender export (no clips). Motion is procedural.
+ * - Marine.glb: a zombie soldier on a biped rig (no usable clips). Motion is procedural.
+ * - Xbot.glb: a human (three.js examples, MIT) for bots, with its idle/walk/run clips and a rifle.
  */
 let zombieSource: GLTF | null = null;
+let marineSource: GLTF | null = null;
 let humanSource: GLTF | null = null;
 
 export async function loadZombieModel(url: string): Promise<void> {
   zombieSource = await new GLTFLoader().loadAsync(url);
+}
+
+export async function loadMarineModel(url: string): Promise<void> {
+  marineSource = await new GLTFLoader().loadAsync(url);
 }
 
 export async function loadHumanModel(url: string): Promise<void> {
@@ -20,9 +26,11 @@ export async function loadHumanModel(url: string): Promise<void> {
 }
 
 export const zombieModelReady = (): boolean => zombieSource !== null;
+export const marineModelReady = (): boolean => marineSource !== null;
 export const humanModelReady = (): boolean => humanSource !== null;
 
 const TINTS = [0x7d8f6a, 0x6e7d66, 0x8c8a74, 0x5f6e6a, 0x7a6f5c, 0x88937a];
+const MARINE_TINTS = [0x9aa58a, 0x8f9a80, 0xa39d86];
 const BOT_TINTS = [0x4f6a8a, 0x5d6b78, 0x6b7f94, 0x3f5573];
 const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
 
@@ -52,51 +60,85 @@ function fallForward(model: THREE.Object3D, dying: number): void {
   model.position.y = Math.max(0, 0.2 * fall - Math.max(0, dying - 1.5) * 0.8);
 }
 
-// Blender export is about 1.75 m tall; this brings it to roughly the old primitive height.
-const ZOMBIE_SCALE = 1.05;
+/** Bone names for each zombie rig, as three.js sanitizes them (dots removed). */
+interface Rig {
+  head: string;
+  lUpper: string; rUpper: string;
+  lFore: string; rFore: string;
+  lThigh: string; rThigh: string;
+  lShin: string; rShin: string;
+  chest?: string;
+  /** Maps the procedural reach and sway amounts to this rig's arm Euler angles. */
+  arm: (reach: number, sway: number) => [number, number, number];
+  scale: number;
+}
 
-// The model's texture is dark, so the tint multiplies a brighter base to keep the zombies readable.
-
-/** Bone names as three.js sanitizes them (dots removed) in Zombie2.glb. */
-const Z = {
+// Zombie2: the arms rest in a T-pose, so reach is a rotation around the bone's Y axis.
+const ZOMBIE_RIG: Rig = {
   head: 'Bone005',
   lUpper: 'Bone007L', rUpper: 'Bone007R',
   lFore: 'Bone008L', rFore: 'Bone008R',
   lThigh: 'Bone029L', rThigh: 'Bone029R',
   lShin: 'Bone030L', rShin: 'Bone030R',
+  chest: 'Bone001',
+  arm: (reach, sway) => [0, reach, sway],
+  scale: 1.05,
 };
 
-/** Procedural zombie on the Zombie2 rig. Every pose is rest rotation times a per-frame delta, so nothing accumulates. */
+// Marine: the arms already hang forward in the rest pose, so reach only nudges them.
+const MARINE_RIG: Rig = {
+  head: 'Bip001_Head',
+  lUpper: 'Bip001_L_UpperArm', rUpper: 'Bip001_R_UpperArm',
+  lFore: 'Bip001_L_Forearm', rFore: 'Bip001_R_Forearm',
+  lThigh: 'Bip001_L_Thigh', rThigh: 'Bip001_R_Thigh',
+  lShin: 'Bip001_L_Calf', rShin: 'Bip001_R_Calf',
+  arm: (reach, sway) => [(reach + 1) * 0.6, 0, sway],
+  scale: 0.0182, // the file is in centimetres (about 71 units tall)
+};
+
+/** Procedural zombie: legs swing, arms reach, the body bobs. Each pose is rest times a per-frame delta. */
 export class GlbZombie implements Body {
   readonly group = new THREE.Group();
   readonly scale: number;
   private model: THREE.Object3D;
   private materials: THREE.MeshStandardMaterial[] = [];
   private rest = new Map<THREE.Object3D, THREE.Quaternion>();
-  private bones: Partial<Record<keyof typeof Z, THREE.Object3D>> = {};
+  private bones: Partial<Record<keyof Omit<Rig, 'arm' | 'scale' | 'chest'>, THREE.Object3D>> = {};
+  private chest: THREE.Object3D | null = null;
+  private rig: Rig;
   private flinch = 0;
   private dying = 0;
   private look: Look;
   private phase = Math.random() * 6;
-  private stride = 0;
 
   constructor(look: Look) {
-    const src = zombieSource;
+    // Brutes are always the marine; runners are the Blender zombie; the rest are a mix.
+    const brute = look === 'brute';
+    const wantMarine = brute || (look !== 'runner' && Math.random() < 0.5);
+    // If only one of the two zombie files loaded, use that one.
+    const useMarine = marineSource !== null && (wantMarine || zombieSource === null);
+    const src = useMarine ? marineSource : zombieSource;
     if (!src) throw new Error('Zombie model is not loaded');
     this.look = look;
-    this.scale = look === 'brute' ? 1.35 : look === 'runner' ? 0.92 : 0.95 + Math.random() * 0.1;
+    this.rig = useMarine ? MARINE_RIG : ZOMBIE_RIG;
+    this.scale = brute ? 1.35 : look === 'runner' ? 0.92 : 0.95 + Math.random() * 0.1;
 
-    this.model = cloneTinted(src.scene, TINTS, look === 'brute' ? 2.0 : 2.4, 0.85, this.materials);
-    this.model.scale.setScalar(ZOMBIE_SCALE);
+    // The texture is dark, so the tint multiplies a brighter base to keep the zombies readable.
+    const shade = useMarine ? 1.6 : 2.4;
+    this.model = cloneTinted(src.scene, useMarine ? MARINE_TINTS : TINTS, shade, 0.85, this.materials);
+    this.model.scale.setScalar(this.rig.scale);
     this.group.add(this.model);
     this.group.scale.setScalar(this.scale);
 
-    for (const key of Object.keys(Z) as (keyof typeof Z)[]) {
-      const bone = this.model.getObjectByName(Z[key]);
+    const keys = ['head', 'lUpper', 'rUpper', 'lFore', 'rFore', 'lThigh', 'rThigh', 'lShin', 'rShin'] as const;
+    for (const key of keys) {
+      const bone = this.model.getObjectByName(this.rig[key]);
       if (!bone) continue;
       this.bones[key] = bone;
       this.rest.set(bone, bone.quaternion.clone());
     }
+    if (this.rig.chest) this.chest = this.model.getObjectByName(this.rig.chest) ?? null;
+    if (this.chest) this.rest.set(this.chest, this.chest.quaternion.clone());
   }
 
   get dead(): boolean {
@@ -126,33 +168,44 @@ export class GlbZombie implements Body {
     }
 
     this.phase += dt * (moving ? (this.look === 'runner' ? 9 : 5.5) : 2);
-    this.stride += moving ? dt : 0;
     const s = Math.sin(this.phase);
     const amp = moving ? (this.look === 'runner' ? 0.7 : 0.45) : 0.05;
 
-    // Legs: thighs swing opposite, shins bend on the back swing.
+    // Legs: thighs swing opposite, shins bend on the back swing. Hip-swing axis checked on both rigs.
     this.pose('lThigh', s * amp, 0, 0);
     this.pose('rThigh', -s * amp, 0, 0);
     this.pose('lShin', -Math.max(0, -s) * amp * 1.1, 0, 0);
     this.pose('rShin', -Math.max(0, s) * amp * 1.1, 0, 0);
 
-    // Arms reach forward; while attacking they swing in and out. A slow sway while walking.
+    // Arms reach forward and swing while attacking; a slow sway while walking.
     const sway = moving ? Math.sin(this.phase * 0.5) * 0.12 : Math.sin(this.phase * 0.3) * 0.04;
     const reach = attacking ? -1.2 + Math.sin(this.phase * 3) * 0.35 : -1.0;
-    this.pose('lUpper', 0, reach, 0.2 + sway);
-    this.pose('rUpper', 0, reach, -0.2 - sway);
+    this.poseArm('lUpper', reach, 0.2 + sway);
+    this.poseArm('rUpper', reach, -0.2 - sway);
     this.pose('lFore', attacking ? -0.6 : -0.3, 0, 0);
     this.pose('rFore', attacking ? -0.6 : -0.3, 0, 0);
 
     this.pose('head', 0.35 - this.flinch * 0.3, 0, Math.sin(this.phase * 0.4) * 0.08);
+    if (this.chest) this.rotate(this.chest, moving ? 0.1 + Math.sin(this.phase * 2) * 0.03 : 0.06, 0, 0);
     // Body rises slightly on each step; the feet still plant on the ground.
     this.model.position.y = moving ? Math.abs(s) * amp * 0.06 : 0;
   }
 
-  private pose(key: keyof typeof Z, x: number, y: number, z: number): void {
+  private pose(key: 'head' | 'lThigh' | 'rThigh' | 'lShin' | 'rShin' | 'lFore' | 'rFore', x: number, y: number, z: number): void {
     const bone = this.bones[key];
-    const rest = bone && this.rest.get(bone);
-    if (!bone || !rest) return;
+    if (bone) this.rotate(bone, x, y, z);
+  }
+
+  private poseArm(key: 'lUpper' | 'rUpper', reach: number, sway: number): void {
+    const bone = this.bones[key];
+    if (!bone) return;
+    const [x, y, z] = this.rig.arm(reach, sway);
+    this.rotate(bone, x, y, z);
+  }
+
+  private rotate(bone: THREE.Object3D, x: number, y: number, z: number): void {
+    const rest = this.rest.get(bone);
+    if (!rest) return;
     bone.quaternion.copy(rest).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)));
   }
 }
@@ -191,13 +244,12 @@ export class GlbHuman implements Body {
     };
     this.setState('idle');
 
-    // The rig's bones carry a small world scale, so the rifle is sized and placed against the hand's own scale.
+    // The rig's bones carry a small world scale, so the rifle is sized against the hand's own scale.
     const hand = this.model.getObjectByName('mixamorigRightHand');
     if (hand) {
       this.model.updateWorldMatrix(true, true);
       const handScale = hand.getWorldScale(new THREE.Vector3()).x || 1;
-      const rifle = makeRifle(handScale);
-      hand.add(rifle);
+      hand.add(makeRifle(handScale));
     }
   }
 
@@ -243,7 +295,7 @@ export class GlbHuman implements Body {
   }
 }
 
-/** A simple rifle built from boxes, held along the hand's forward axis. */
+/** A simple rifle built from boxes, sized and placed against the hand bone's world scale. */
 function makeRifle(handScale: number): THREE.Group {
   const rifle = new THREE.Group();
   const metal = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.5, metalness: 0.4 });

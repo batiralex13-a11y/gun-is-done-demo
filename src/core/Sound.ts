@@ -4,6 +4,7 @@ import { playVoice, type Voice } from './voices';
 export class Sound {
   enabled = true;
   private context: AudioContext | null = null;
+  private clips = new Map<string, AudioBuffer>();
 
   constructor() {
     try {
@@ -32,6 +33,42 @@ export class Sound {
 
   hurt(): void {
     this.tone('square', 180, 60, 0.25, 0.08);
+  }
+
+  /** Loads an audio file once; the game still works without it. */
+  async loadClip(name: string, url: string): Promise<void> {
+    try {
+      const ctx = (this.context ??= new AudioContext());
+      const data = await (await fetch(url)).arrayBuffer();
+      this.clips.set(name, await ctx.decodeAudioData(data));
+    } catch {
+      /* file missing or audio unavailable */
+    }
+  }
+
+  hasClip(name: string): boolean {
+    return this.clips.has(name);
+  }
+
+  /** Plays a loaded file, placed by distance and direction. */
+  clip(name: string, volume: number, pan: number, pitch: number): void {
+    const buffer = this.clips.get(name);
+    if (!this.enabled || !buffer) return;
+    try {
+      const ctx = (this.context ??= new AudioContext());
+      void ctx.resume();
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.playbackRate.value = pitch;
+      const gain = ctx.createGain();
+      gain.gain.value = Math.min(1, volume);
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = pan;
+      src.connect(gain).connect(panner).connect(ctx.destination);
+      src.start();
+    } catch {
+      /* audio unavailable */
+    }
   }
 
   /** Undead voices, placed by distance and direction. */
