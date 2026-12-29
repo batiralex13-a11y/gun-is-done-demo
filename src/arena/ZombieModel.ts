@@ -55,6 +55,8 @@ function fallForward(model: THREE.Object3D, dying: number): void {
 // Blender export is about 1.75 m tall; this brings it to roughly the old primitive height.
 const ZOMBIE_SCALE = 1.05;
 
+// The model's texture is dark, so the tint multiplies a brighter base to keep the zombies readable.
+
 /** Bone names as three.js sanitizes them (dots removed) in Zombie2.glb. */
 const Z = {
   head: 'Bone005',
@@ -84,7 +86,7 @@ export class GlbZombie implements Body {
     this.look = look;
     this.scale = look === 'brute' ? 1.35 : look === 'runner' ? 0.92 : 0.95 + Math.random() * 0.1;
 
-    this.model = cloneTinted(src.scene, TINTS, look === 'brute' ? 0.85 : 1, 0.85, this.materials);
+    this.model = cloneTinted(src.scene, TINTS, look === 'brute' ? 2.0 : 2.4, 0.85, this.materials);
     this.model.scale.setScalar(ZOMBIE_SCALE);
     this.group.add(this.model);
     this.group.scale.setScalar(this.scale);
@@ -143,6 +145,8 @@ export class GlbZombie implements Body {
     this.pose('rFore', attacking ? -0.6 : -0.3, 0, 0);
 
     this.pose('head', 0.35 - this.flinch * 0.3, 0, Math.sin(this.phase * 0.4) * 0.08);
+    // Body rises slightly on each step; the feet still plant on the ground.
+    this.model.position.y = moving ? Math.abs(s) * amp * 0.06 : 0;
   }
 
   private pose(key: keyof typeof Z, x: number, y: number, z: number): void {
@@ -187,8 +191,14 @@ export class GlbHuman implements Body {
     };
     this.setState('idle');
 
+    // The rig's bones carry a small world scale, so the rifle is sized and placed against the hand's own scale.
     const hand = this.model.getObjectByName('mixamorigRightHand');
-    if (hand) hand.add(makeRifle());
+    if (hand) {
+      this.model.updateWorldMatrix(true, true);
+      const handScale = hand.getWorldScale(new THREE.Vector3()).x || 1;
+      const rifle = makeRifle(handScale);
+      hand.add(rifle);
+    }
   }
 
   get dead(): boolean {
@@ -234,7 +244,7 @@ export class GlbHuman implements Body {
 }
 
 /** A simple rifle built from boxes, held along the hand's forward axis. */
-function makeRifle(): THREE.Group {
+function makeRifle(handScale: number): THREE.Group {
   const rifle = new THREE.Group();
   const metal = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.5, metalness: 0.4 });
   const wood = new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 0.8 });
@@ -247,7 +257,8 @@ function makeRifle(): THREE.Group {
   add(0.06, 0.08, 0.7, 0, 0, 0.25, metal);   // receiver and barrel
   add(0.05, 0.06, 0.2, 0, -0.01, -0.12, wood); // stock
   add(0.03, 0.12, 0.05, 0, -0.1, 0.18, metal); // magazine
-  rifle.position.set(0, 0.02, 0.06);
-  rifle.scale.setScalar(1.6); // Mixamo hands are small relative to the rifle
+  // Local units are the hand's, so divide out its world scale to get a rifle about 0.7 m long.
+  rifle.position.set(0, 0.02, 0.06).multiplyScalar(1 / handScale);
+  rifle.scale.setScalar(1 / handScale);
   return rifle;
 }

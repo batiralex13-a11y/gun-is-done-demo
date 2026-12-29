@@ -76,5 +76,7 @@ for (let i = 0; i < 300 * 60 && !result; i++) {
 }
 console.log('duel played', finished(), arena.hud());
 assert(arena.hud().score > 0, 'the bot can be destroyed');
-assert.deepStrictEqual([...heard].sort(), ['attack', 'death', 'moan'], 'zombies use all three voices');
+assert(heard.has('death'), 'zombies make a death sound');
+assert(heard.has('moan') || heard.has('roar'), 'zombies moan, or a boss roars');
+assert(heard.has('attack') || heard.has('shriek'), 'zombies attack with a voice, or a runner shrieks');
 console.log('ALL PASSED');

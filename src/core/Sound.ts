@@ -46,6 +46,31 @@ export class Sound {
     }
   }
 
+  /** Rifle crack from a bot: a short, fast-decaying noise burst. */
+  gun(pan: number, volume: number): void {
+    if (!this.enabled) return;
+    try {
+      const ctx = (this.context ??= new AudioContext());
+      void ctx.resume();
+      const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.22), ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 4);
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 2400;
+      const gain = ctx.createGain();
+      gain.gain.value = 0.45 * volume;
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = pan;
+      src.connect(filter).connect(gain).connect(panner).connect(ctx.destination);
+      src.start();
+    } catch {
+      /* audio unavailable */
+    }
+  }
+
   private tone(type: OscillatorType, from: number, to: number, seconds: number, volume: number): void {
     if (!this.enabled) return;
     try {

@@ -17,6 +17,8 @@ export const MAGAZINE = 24;
 const EYE = 1.65;
 const ARCADE_TIME = 45;
 const DUEL_GOAL = 5;
+const BOT_MAGAZINE = 12;
+const BOT_RELOAD = 1.8;
 
 export interface Result {
   mode: Mode;
@@ -46,6 +48,8 @@ interface Enemy {
   side: number;
   pitch: number;
   moanIn: number;
+  ammo: number;
+  reload: number;
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -60,6 +64,7 @@ export class Arena {
   input = { x: 0, z: 0, fire: false, sprint: false };
   onShot: () => void = () => {};
   onHit: (killed: boolean) => void = () => {};
+  onGunshot: (pan: number, volume: number) => void = () => {};
   onHurt: () => void = () => {};
   onBanner: (key: string, value?: number) => void = () => {};
   onEnd: (result: Result) => void = () => {};
@@ -360,6 +365,13 @@ export class Arena {
     this.onVoice(kind, 1 / (1 + distance * 0.12), THREE.MathUtils.clamp(to.dot(right) / (distance || 1), -1, 1), e.pitch);
   }
 
+  private gunshotFrom(at: THREE.Vector3): void {
+    const to = at.clone().sub(this.camera.position);
+    const distance = to.length();
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    this.onGunshot(THREE.MathUtils.clamp(to.dot(right) / (distance || 1), -1, 1), 1 / (1 + distance * 0.1));
+  }
+
   private strike(e: Enemy, a: THREE.Vector3, b: THREE.Vector3): boolean {
     if (e.body.dead) return false;
     const s = e.body.scale;
@@ -415,8 +427,9 @@ export class Arena {
     body.group.position.copy(spot);
     this.scene.add(body.group);
     const w = this.wave;
-    const base = look === 'runner' ? { health: 45, speed: 3.4, damage: 8 } : look === 'brute' ? { health: 220, speed: 1.3, damage: 28 } : look === 'bot' ? { health: 100, speed: 2.8, damage: 0 } : { health: 70, speed: 1.8, damage: 13 };
+    const base = look === 'runner' ? { health: 45, speed: 3.4, damage: 8 } : look === 'brute' ? { health: 220, speed: 2.3, damage: 28 } : look === 'bot' ? { health: 100, speed: 2.8, damage: 0 } : { health: 70, speed: 1.8, damage: 13 };
     this.enemies.push({ body, health: base.health + w * 6, speed: base.speed + w * 0.08, damage: base.damage, cooldown: 1.5,
+      ammo: BOT_MAGAZINE, reload: 0,
       side: 1,
       pitch: (look === 'brute' ? 0.65 : look === 'runner' ? 1.35 : 1) * (0.85 + Math.random() * 0.3),
       moanIn: Math.random() * 4,
@@ -449,10 +462,23 @@ export class Arena {
         step.set(to.z, 0, -to.x).multiplyScalar(e.side * (sees ? 0.8 : 1));
         if (!sees || distance > 12) step.add(to);
         else if (distance < 6) step.sub(to);
-        if (sees && e.cooldown <= 0 && this.health > 0 && this.pause <= 0) {
-          e.cooldown = 0.5 + Math.random() * 0.6;
-          const aim = sight.normalize().add(new THREE.Vector3().randomDirection().multiplyScalar(0.045)).normalize();
-          this.enemyBolts.fire(eye.addScaledVector(aim, 0.8), aim, 24);
+        // Bots shoot from a magazine and reload when it runs dry.
+        if (e.reload > 0) {
+          e.reload -= dt;
+          if (e.reload <= 0) {
+            e.reload = 0;
+            e.ammo = BOT_MAGAZINE;
+          }
+        } else if (sees && e.cooldown <= 0 && this.health > 0 && this.pause <= 0) {
+          if (e.ammo <= 0) {
+            e.reload = BOT_RELOAD;
+          } else {
+            e.ammo--;
+            e.cooldown = 0.25 + Math.random() * 0.25;
+            const aim = sight.normalize().add(new THREE.Vector3().randomDirection().multiplyScalar(0.045)).normalize();
+            this.enemyBolts.fire(eye.addScaledVector(aim, 0.8), aim, 24);
+            this.gunshotFrom(p);
+          }
         }
         moving = true;
       } else if (distance > 1.1 * e.body.scale) {
@@ -462,7 +488,7 @@ export class Arena {
         attacking = true;
         if (e.cooldown <= 0 && this.health > 0) {
           e.cooldown = 1;
-          this.speak(e, 'attack');
+          this.speak(e, e.speed > 3 ? 'shriek' : 'attack');
           this.damage(e.damage);
         }
       }
@@ -485,7 +511,7 @@ export class Arena {
       // Moans, spaced out so that a horde does not turn into noise.
       e.moanIn -= dt;
       if (this.mode === 'zombie' && e.moanIn <= 0 && this.voiceGap <= 0) {
-        this.speak(e, 'moan');
+        this.speak(e, e.body.scale >= 1.3 ? 'roar' : 'moan');
         e.moanIn = 3 + Math.random() * 5;
         this.voiceGap = 0.45;
       }
