@@ -4,6 +4,7 @@ import { createVolumetricLight } from '../graphics/volumetricLight';
 import type { ComponentFactory } from '../components/ComponentFactory';
 import { PhysicsManager } from '../physics/PhysicsManager';
 import type { Builder, Stats } from '../workshop/Builder';
+import { BloodFx } from './BloodFx';
 import { Humanoid, type Body, type Look } from './Humanoid';
 import { GlbHuman, createZombie, humanModelReady } from './ZombieModel';
 import { createMap, HALF, MAPS, type GameMap, type MapId } from './maps';
@@ -79,6 +80,7 @@ export class Arena {
   private viewmodel: Viewmodel;
   private bolts = new PhysicsManager(this.scene, 0x00d4ff);
   private enemyBolts = new PhysicsManager(this.scene, 0xff3020);
+  private blood = new BloodFx(this.scene);
   private enemies: Enemy[] = [];
   private targets = [
     new Target(-3, 1.6, -9),
@@ -191,6 +193,7 @@ export class Arena {
 
   stop(): void {
     this.running = false;
+    this.blood.clear();
     this.input = { x: 0, z: 0, fire: false, sprint: false };
     for (const e of this.enemies) this.scene.remove(e.body.group);
     this.enemies = [];
@@ -221,6 +224,7 @@ export class Arena {
   }
 
   update(dt: number): void {
+    this.blood.update(dt);
     if (!this.running) return;
     this.clock += dt;
     this.shake = Math.max(0, this.shake - dt * 3);
@@ -412,6 +416,9 @@ export class Arena {
     e.health -= (damage ?? 14 + this.stats.power * 0.7) * (headshot ? 2.2 : 1);
     e.body.hurt();
     const killed = e.health <= 0;
+    // Blood sprays from the hit point; a kill sprays more and leaves a pool.
+    const wound = e.body.group.position.clone().setY((headshot ? 1.6 : 1.2) * s);
+    this.blood.burst(wound, killed ? 26 : 8, killed ? 1.5 : 0.8, killed);
     if (killed) {
       e.body.die();
       this.speak(e, 'death');
