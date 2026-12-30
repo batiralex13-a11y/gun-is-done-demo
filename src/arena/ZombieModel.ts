@@ -340,6 +340,9 @@ export class GlbWalker implements Body {
   private hips: THREE.Object3D | null;
   private hipsRest: THREE.Vector3 | null = null;
   private arms: THREE.Object3D[] = [];
+  /** Bones that fold during a death, with the pose each held when the death began. */
+  private deathBones: { bone: THREE.Object3D; role: DeathRole; start: THREE.Quaternion }[] = [];
+  private fallDir = 1;
   private materials: THREE.MeshStandardMaterial[] = [];
   private speed = 0;
   private flinch = 0;
@@ -367,6 +370,10 @@ export class GlbWalker implements Body {
       const up = this.model.getObjectByName(`mixamorig${side}Arm`);
       if (up) this.arms.push(up);
     }
+    for (const [name, role] of DEATH_ROLES) {
+      const bone = this.model.getObjectByName(name);
+      if (bone) this.deathBones.push({ bone, role, start: new THREE.Quaternion() });
+    }
   }
 
   get dead(): boolean {
@@ -382,8 +389,12 @@ export class GlbWalker implements Body {
   }
 
   die(): void {
-    this.dying = Math.max(this.dying, 0.001);
+    if (this.dying > 0) return;
+    this.dying = 0.001;
     this.mixer.stopAllAction();
+    // Hold the pose the walk left behind, then fold from it. Each death leans to a random side.
+    for (const d of this.deathBones) d.start.copy(d.bone.quaternion);
+    this.fallDir = Math.random() < 0.5 ? 1 : -1;
   }
 
   update(dt: number, moving: boolean, attacking: boolean): void {
@@ -392,7 +403,7 @@ export class GlbWalker implements Body {
 
     if (this.dying > 0) {
       this.dying += dt;
-      fallForward(this.model, this.dying);
+      this.updateDeath();
       return;
     }
 
@@ -422,4 +433,47 @@ export class GlbWalker implements Body {
       });
     }
   }
+
+  /** Death in two beats: the knees give way and the body folds and goes slack, then it topples onto the ground. */
+  private updateDeath(): void {
+    const p = Math.min(1, this.dying / 1.1);
+    const fold = smooth(Math.min(1, p / 0.6));
+    const dir = this.fallDir;
+    for (const d of this.deathBones) {
+      const [x, y, z] = deathPose(d.role, fold, dir);
+      d.bone.quaternion.copy(d.start).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)));
+    }
+    const topple = smooth(Math.max(0, (p - 0.45) / 0.55));
+    this.model.rotation.x = -(Math.PI / 2) * 0.95 * topple;
+    this.model.rotation.z = dir * 0.25 * topple;
+  }
+}
+
+type DeathRole = 'spine' | 'legL' | 'legR' | 'shinL' | 'shinR' | 'armL' | 'armR' | 'foreL' | 'foreR';
+
+const DEATH_ROLES: [string, DeathRole][] = [
+  ['mixamorigSpine', 'spine'], ['mixamorigSpine1', 'spine'], ['mixamorigSpine2', 'spine'], ['mixamorigNeck', 'spine'], ['mixamorigHead', 'spine'],
+  ['mixamorigLeftUpLeg', 'legL'], ['mixamorigRightUpLeg', 'legR'],
+  ['mixamorigLeftLeg', 'shinL'], ['mixamorigRightLeg', 'shinR'],
+  ['mixamorigLeftArm', 'armL'], ['mixamorigRightArm', 'armR'],
+  ['mixamorigLeftForeArm', 'foreL'], ['mixamorigRightForeArm', 'foreR'],
+];
+
+/** Joint angles for each death role at fold amount f (0..1). The signs are checked on a rendered frame. */
+function deathPose(role: DeathRole, f: number, dir: number): [number, number, number] {
+  switch (role) {
+    case 'spine': return [-0.7 * f, 0, dir * 0.2 * f];
+    case 'legL': return [0.5 * f, 0, 0];
+    case 'legR': return [0.5 * f, 0, 0];
+    case 'shinL': return [-1.2 * f, 0, 0];
+    case 'shinR': return [-1.2 * f, 0, 0];
+    case 'armL': return [0.3 * f, 0, -0.9 * f];
+    case 'armR': return [0.3 * f, 0, 0.9 * f];
+    case 'foreL': return [0.5 * f, 0, 0];
+    case 'foreR': return [0.5 * f, 0, 0];
+  }
+}
+
+function smooth(t: number): number {
+  return t * t * (3 - 2 * t);
 }
