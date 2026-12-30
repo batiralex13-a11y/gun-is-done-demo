@@ -324,7 +324,8 @@ function makeRifle(handScale: number): THREE.Group {
 
 /** Picks the zombie body for a figure: the walker for runners and half the rest, the rigged zombies otherwise. */
 export function createZombie(look: Look): Body | null {
-  if (look !== 'brute' && walkerSource && (look === 'runner' || Math.random() < 0.5)) return new GlbWalker(look);
+  // Every zombie with a walk clip uses it, so they all walk the same way; the rigged models are only a fallback.
+  if (walkerSource) return new GlbWalker(look);
   if (zombieSource || marineSource) return new GlbZombie(look);
   return null;
 }
@@ -350,7 +351,7 @@ export class GlbWalker implements Body {
     const src = walkerSource;
     if (!src) throw new Error('Walker model is not loaded');
     this.look = look;
-    this.scale = look === 'runner' ? 0.95 : 0.95 + Math.random() * 0.1;
+    this.scale = look === 'brute' ? 1.35 : look === 'runner' ? 0.95 : 0.95 + Math.random() * 0.1;
 
     this.model = cloneTinted(src.scene, [0xffffff, 0xe0e4d0, 0xd0c8b8], 1, 0.7, this.materials);
     this.group.add(this.model);
@@ -396,7 +397,9 @@ export class GlbWalker implements Body {
     }
 
     // Walk speed eases toward the target; standing still freezes the clip on its first pose.
-    const target = moving ? (this.look === 'runner' ? 2.1 : 0.6) : 0;
+    // Runners and bosses run (faster clip); normal zombies walk slowly.
+    const fast = this.look === 'runner' || this.look === 'brute';
+    const target = moving ? (fast ? 2.1 : 0.6) : 0;
     this.speed += (target - this.speed) * Math.min(1, dt * 6);
     this.action.timeScale = this.speed;
     this.mixer.update(dt);

@@ -66,7 +66,9 @@ export class Game {
     this.arena.onVoice = (kind, volume, pan, pitch) => {
       if (this.sound.hasClip('growl') && kind !== 'death' && kind !== 'shriek') {
         const rate = kind === 'roar' ? 0.6 : kind === 'attack' ? 1.25 : 0.85;
-        this.sound.clip('growl', volume * (kind === 'moan' ? 0.7 : 1), pan, rate * pitch * (0.9 + Math.random() * 0.2));
+        // The recording is loud, so each voice gets its own quieter level.
+        const level = kind === 'roar' ? 0.45 : kind === 'attack' ? 0.3 : 0.2;
+        this.sound.clip('growl', volume * level, pan, rate * pitch * (0.9 + Math.random() * 0.2));
       } else {
         this.sound.voice(kind, volume, pan, pitch);
       }
