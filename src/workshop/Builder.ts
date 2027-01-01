@@ -27,6 +27,9 @@ export interface Stats {
   /** Summed power of the melee parts (knife, machete, axe, chainsaw). */
   melee: number;
   hasChainsaw: boolean;
+  /** Rounds per magazine: 0 when there is no working magazine. */
+  magazineSize: number;
+  electricMissingGenerator: boolean;
   /** Number of fuel tanks in the build. */
   fuel: number;
 }
@@ -118,7 +121,8 @@ export class Builder {
   }
 
   stats(): Stats {
-    const s: Stats = { parts: this.parts.length, weight: 0, power: 10, fireRate: 2, accuracy: 30, stability: 10, pieces: 0, hasBarrel: false, melee: 0, hasChainsaw: false, fuel: 0 };
+    const s: Stats = { parts: this.parts.length, weight: 0, power: 10, fireRate: 2, accuracy: 30, stability: 10, pieces: 0, hasBarrel: false, melee: 0, hasChainsaw: false, fuel: 0, magazineSize: 0, electricMissingGenerator: false };
+    let hasMag = false, hasElectric = false, hasGenerator = false;
     for (const p of this.parts) {
       const d = partDef(p.type);
       s.weight += d.size[0] * d.size[1] * d.size[2] * 0.05 * MATERIALS[p.material].density;
@@ -130,7 +134,14 @@ export class Builder {
       if (MELEE.includes(p.type)) s.melee += d.power;
       if (p.type === 'chainsaw') s.hasChainsaw = true;
       if (p.type === 'fuelTank') s.fuel++;
+      if (p.type === 'magazine') hasMag = true;
+      if (p.type === 'electricMagazine') hasElectric = true;
+      if (p.type === 'miniGenerator') hasGenerator = true;
     }
+    // An electric magazine feeds only from a mini generator; without one the weapon cannot load it.
+    if (hasElectric && hasGenerator) s.magazineSize = 30;
+    else if (hasMag) s.magazineSize = 12;
+    s.electricMissingGenerator = hasElectric && !hasGenerator;
     const clamp = (v: number, max: number) => Math.round(Math.min(max, Math.max(0, v)) * 10) / 10;
     s.weight = clamp(s.weight, 999);
     s.power = clamp(s.power, 100);

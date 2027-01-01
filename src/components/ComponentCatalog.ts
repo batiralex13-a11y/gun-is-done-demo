@@ -3,7 +3,8 @@ import type { MaterialId } from '../materials/MaterialManager';
 export type PartType =
   | 'woodBlock' | 'metalBlock' | 'barrel' | 'handle'
   | 'plate' | 'connector' | 'mechanical' | 'energy'
-  | 'knifeBlade' | 'machete' | 'axeHead' | 'chainsaw' | 'fuelTank';
+  | 'knifeBlade' | 'machete' | 'axeHead' | 'chainsaw' | 'fuelTank'
+  | 'magazine' | 'electricMagazine' | 'miniGenerator';
 
 export interface PartDef {
   id: PartType;
@@ -35,6 +36,10 @@ export const CATALOG: PartDef[] = [
   { id: 'chainsaw', name: 'Chainsaw', size: [8, 3, 2], material: 'steel', power: 10, fireRate: 0, accuracy: 0, stability: 0 },
   // Fuel block: holds the charge for a chainsaw.
   { id: 'fuelTank', name: 'Fuel Tank', size: [2, 2, 2], material: 'plastic', power: 0, fireRate: 0, accuracy: 0, stability: 2 },
+  // Magazines: a plain one holds 12 rounds; an electric one holds 30 but only feeds from a mini generator.
+  { id: 'magazine', name: 'Magazine', size: [2, 3, 2], material: 'steel', power: 0, fireRate: 0, accuracy: 0, stability: 1 },
+  { id: 'electricMagazine', name: 'Electric Magazine', size: [2, 3, 2], material: 'copper', power: 0, fireRate: 0, accuracy: 0, stability: 1 },
+  { id: 'miniGenerator', name: 'Mini Generator', size: [2, 2, 2], material: 'copper', power: 0, fireRate: 0, accuracy: 0, stability: 2 },
 ];
 
 export const partDef = (id: PartType): PartDef => CATALOG.find((p) => p.id === id)!;

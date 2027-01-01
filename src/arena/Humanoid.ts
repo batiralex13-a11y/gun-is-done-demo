@@ -10,6 +10,8 @@ export interface Body {
   readonly dead: boolean;
   readonly gone: boolean;
   hurt(): void;
+  /** Starts a visible attack swing, if the figure has one. */
+  swipe?(): void;
   die(): void;
   update(dt: number, moving: boolean, attacking: boolean): void;
 }

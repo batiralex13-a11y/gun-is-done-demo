@@ -52,6 +52,14 @@ function shapes(type: PartType): THREE.BufferGeometry[][] {
     case 'chainsaw':
       // Bar and chain out front, a heavy body, and a rear handle.
       return [[box(3.4, 1.6, 1.6, -1.6), box(3.6, 0.3, 0.5, 1.9, 0.2), box(3.6, 0.15, 0.2, 1.9, 0.5), box(1.4, 0.4, 1.8, -3.3, 1.1)]];
+    case 'magazine':
+      // Box magazine with a ridged body and a follower cap.
+      return [[box(0.9, 2.6, 1.6), box(1.1, 0.4, 1.8, 0, -1.4)]];
+    case 'electricMagazine':
+      // Box magazine with a charge cell on the side.
+      return [[box(0.9, 2.6, 1.6), box(1.1, 0.4, 1.8, 0, -1.4), box(0.3, 1.2, 0.8, 0.6, 0.4)]];
+    case 'miniGenerator':
+      return [[box(2, 1.6, 1.8), box(0.6, 0.6, 0.6, 1.2, 0.5)]];
     case 'fuelTank':
       return [[box(2, 1.8, 2), box(0.8, 0.4, 0.8, 0, 1.1)]];
     case 'axeHead':

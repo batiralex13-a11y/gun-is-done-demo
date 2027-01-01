@@ -129,6 +129,47 @@ export class Sound {
     }
   }
 
+  /** Chainsaw: a sawtooth buzz with a noisy bite, about half a second long. */
+  saw(): void {
+    if (!this.enabled) return;
+    try {
+      const ctx = (this.context ??= new AudioContext());
+      void ctx.resume();
+      const len = 0.55;
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(95, ctx.currentTime);
+      osc.frequency.linearRampToValueAtTime(115, ctx.currentTime + len * 0.6);
+      osc.frequency.linearRampToValueAtTime(90, ctx.currentTime + len);
+      const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * len), ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+      const bandpass = ctx.createBiquadFilter();
+      bandpass.type = 'bandpass';
+      bandpass.frequency.value = 900;
+      bandpass.Q.value = 0.8;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.28, ctx.currentTime + 0.05);
+      gain.gain.setValueAtTime(0.28, ctx.currentTime + len - 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + len);
+      const lowpass = ctx.createBiquadFilter();
+      lowpass.type = 'lowpass';
+      lowpass.frequency.value = 1400;
+      osc.connect(lowpass);
+      noise.connect(bandpass).connect(lowpass);
+      lowpass.connect(gain).connect(ctx.destination);
+      osc.start();
+      noise.start();
+      osc.stop(ctx.currentTime + len);
+      noise.stop(ctx.currentTime + len);
+    } catch {
+      /* audio unavailable */
+    }
+  }
+
   /** Rifle crack from a bot: a short, fast-decaying noise burst. */
   gun(pan: number, volume: number): void {
     if (!this.enabled) return;

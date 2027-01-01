@@ -1,7 +1,7 @@
 import './styles/main.css';
 import { Game } from './core/Game';
 
-import { loadHumanModel, loadMarineModel, loadWalkerModel, loadZombieModel } from './arena/ZombieModel';
+import { loadHumanModel, loadMarineModel, loadMossModel, loadWalkerModel, loadZombieModel } from './arena/ZombieModel';
 
 const boot = document.getElementById('boot-screen')!;
 const subtitle = boot.querySelector('.boot-subtitle')!;
@@ -15,6 +15,7 @@ async function start(): Promise<void> {
     Promise.race([loadZombieModel(`${base}assets/zombies/Zombie2.glb`), timeout]),
     Promise.race([loadMarineModel(`${base}assets/zombies/Marine.glb`), timeout]),
     Promise.race([loadWalkerModel(`${base}assets/zombies/Walker.glb`), timeout]),
+    Promise.race([loadMossModel(`${base}assets/zombies/Moss.glb`), timeout]),
     Promise.race([loadHumanModel(`${base}assets/zombies/Xbot.glb`), timeout]),
   ]).then((results) => results.forEach((r) => r.status === 'rejected' && console.warn('Model not loaded, using primitive figures:', r.reason)));
   try {

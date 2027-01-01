@@ -5,7 +5,7 @@ import type { View } from '../core/CameraController';
 import type { Project } from '../storage/SaveManager';
 import { getLang, setLang, t, type Lang } from './i18n';
 import type { PlacedPart, Stats } from '../workshop/Builder';
-import { MAGAZINE, type Hud, type Mode, type Result } from '../arena/Arena';
+import type { Hud, Mode, Result } from '../arena/Arena';
 import { MAPS, type MapId } from '../arena/maps';
 
 export interface Actions {
@@ -145,7 +145,7 @@ export class UIManager {
       <div id="crosshair"><i></i></div>
       <div id="banner"></div>
       <div class="vitals"><span>${t('HEALTH')}</span><b id="health">100</b><meter id="healthbar" min="0" max="100" low="30" high="60" optimum="100" value="100"></meter></div>
-      <div class="ammo"><b id="ammo">24</b><span>/ ${MAGAZINE}</span></div>
+      <div class="ammo"><b id="ammo">0</b><span id="ammomax">/ 0</span></div>
       <div class="range-hint">${t('WASD: move · Shift: run · Space: jump · Mouse: aim and fire · R: reload · Esc: pause')}</div>
     </div>
 
@@ -239,7 +239,8 @@ export class UIManager {
     this.el('score').textContent = String(h.score);
     this.el('health').textContent = String(h.health);
     this.el<HTMLMeterElement>('healthbar').value = h.health;
-    this.el('ammo').textContent = h.reloading ? t('RELOAD') : String(h.ammo);
+    this.el('ammo').textContent = h.reloading ? t('RELOAD') : h.max ? String(h.ammo) : '—';
+    this.el('ammomax').textContent = h.max ? `/ ${h.max}` : '';
     this.el('vignette').classList.toggle('low', h.health > 0 && h.health <= 30);
     this.el('vignette').classList.toggle('dead', h.health === 0);
   }

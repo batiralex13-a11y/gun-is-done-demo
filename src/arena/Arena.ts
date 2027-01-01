@@ -36,6 +36,7 @@ export interface Result {
 export interface Hud {
   health: number;
   ammo: number;
+  max: number;
   reloading: boolean;
   score: number;
   info: string[];
@@ -52,6 +53,8 @@ interface Enemy {
   moanIn: number;
   ammo: number;
   reload: number;
+  /** Seconds until a windup swing lands; 0 when none is pending. */
+  windup: number;
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -67,6 +70,7 @@ export class Arena {
   onShot: () => void = () => {};
   onHit: (killed: boolean) => void = () => {};
   onGunshot: (pan: number, volume: number) => void = () => {};
+  onSaw: () => void = () => {};
   onHurt: () => void = () => {};
   onBanner: (key: string, value?: number) => void = () => {};
   onEnd: (result: Result) => void = () => {};
@@ -95,7 +99,8 @@ export class Arena {
   private velocityY = 0;
   private height = 0;
   private health = 100;
-  private ammo = MAGAZINE;
+  private ammo = 0;
+  private magSize = 0;
   private reload = 0;
   private fuelLeft = 0;
   private reloadTime = 1.4;
@@ -176,7 +181,8 @@ export class Arena {
     this.viewmodel.prepare(builder);
     this.yaw = this.pitch = this.velocityY = this.height = this.shake = this.deathTime = 0;
     this.health = 100;
-    this.ammo = MAGAZINE;
+    this.magSize = this.stats.magazineSize;
+    this.ammo = this.magSize;
     this.reload = this.cooldown = this.clock = 0;
     this.score = this.shots = this.hits = this.kills = this.deaths = this.combo = this.wave = 0;
     this.time = ARCADE_TIME;
@@ -212,7 +218,7 @@ export class Arena {
   }
 
   startReload(): void {
-    if (this.running && this.reload === 0 && this.ammo < MAGAZINE) this.reload = 0.001;
+    if (this.running && this.reload === 0 && this.magSize > 0 && this.ammo < this.magSize) this.reload = 0.001;
   }
 
   hud(): Hud {
@@ -220,7 +226,7 @@ export class Arena {
       this.mode === 'zombie' ? [`wave:${this.wave}`, `left:${this.enemies.filter((e) => !e.body.dead).length}`]
       : this.mode === 'duel' ? [`you:${this.kills}`, `bot:${this.deaths}`]
       : [`time:${Math.ceil(this.time)}`, `combo:x${Math.max(1, Math.min(5, this.combo))}`];
-    return { health: Math.max(0, Math.ceil(this.health)), ammo: this.ammo, reloading: this.reload > 0, score: this.score, info };
+    return { health: Math.max(0, Math.ceil(this.health)), ammo: this.ammo, max: this.magSize, reloading: this.reload > 0, score: this.score, info };
   }
 
   update(dt: number): void {
@@ -237,7 +243,7 @@ export class Arena {
         this.reload += dt / this.reloadTime;
         if (this.reload >= 1) {
           this.reload = 0;
-          this.ammo = MAGAZINE;
+          this.ammo = this.magSize;
         }
       }
       this.cooldown -= dt;
@@ -324,7 +330,11 @@ export class Arena {
     const chainsaw = this.stats.hasChainsaw;
     if (chainsaw && this.fuelLeft <= 0) return;
     this.cooldown = chainsaw ? 0.35 : 0.5;
-    if (chainsaw) this.fuelLeft--;
+    if (chainsaw) {
+      this.fuelLeft--;
+      this.onSaw();
+      this.shake = 0.6;
+    }
     this.viewmodel.shoot();
     const range = chainsaw ? 2.4 : 2.0;
     const eye = this.camera.position.clone();
@@ -335,6 +345,12 @@ export class Arena {
   }
 
   private shoot(): void {
+    if (this.magSize === 0) {
+      if (this.stats.electricMissingGenerator) this.onBanner('The electric magazine needs a mini generator');
+      else this.onBanner('Add a magazine to the build to fire');
+      this.cooldown = 0.6;
+      return;
+    }
     if (this.ammo <= 0) return this.startReload();
     this.ammo--;
     this.shots++;
@@ -462,7 +478,7 @@ export class Arena {
     const w = this.wave;
     const base = look === 'runner' ? { health: 45, speed: 3.4, damage: 8 } : look === 'brute' ? { health: 220, speed: 2.3, damage: 28 } : look === 'bot' ? { health: 100, speed: 2.8, damage: 0 } : { health: 70, speed: 1.8, damage: 13 };
     this.enemies.push({ body, health: base.health + w * 6, speed: base.speed + w * 0.08, damage: base.damage, cooldown: 1.5,
-      ammo: BOT_MAGAZINE, reload: 0,
+      ammo: BOT_MAGAZINE, reload: 0, windup: 0,
       side: 1,
       pitch: (look === 'brute' ? 0.65 : look === 'runner' ? 1.35 : 1) * (0.85 + Math.random() * 0.3),
       moanIn: Math.random() * 4,
@@ -519,11 +535,17 @@ export class Arena {
         moving = this.health > 0;
       } else {
         attacking = true;
-        if (e.cooldown <= 0 && this.health > 0) {
-          e.cooldown = 1;
+        // A swing winds up for a moment, then lands only if the player is still in reach.
+        if (e.windup <= 0 && e.cooldown <= 0 && this.health > 0) {
+          e.cooldown = 1.2;
+          e.windup = 0.55;
+          e.body.swipe?.();
           this.speak(e, e.speed > 3 ? 'shriek' : 'attack');
-          this.damage(e.damage);
         }
+      }
+      if (e.windup > 0) {
+        e.windup -= dt;
+        if (e.windup <= 0 && this.health > 0 && distance <= 1.3 * e.body.scale) this.damage(e.damage);
       }
       if (moving) {
         const before = p.clone();
@@ -559,7 +581,7 @@ export class Arena {
       if (this.mode === 'duel' && this.deaths < DUEL_GOAL) {
         this.health = 100;
         this.deathTime = 0;
-        this.ammo = MAGAZINE;
+        this.ammo = this.magSize;
         this.reload = 0;
         this.pause = 1.5;
         this.camera.position.set(0, EYE, 15);

@@ -21,4 +21,17 @@ saw.add({ type: 'fuelTank', material: 'plastic', color: '#ffffff', pos: [-3, 4, 
 saw.add({ type: 'fuelTank', material: 'plastic', color: '#ffffff', pos: [-3, 6, 0], rot: [0, 0, 0] });
 assert.strictEqual(saw.stats().fuel, 2, 'each fuel tank counts once');
 
+// Magazines: plain holds 12, electric needs a mini generator to hold 30.
+const mags = new Builder();
+mags.add({ type: 'barrel', material: 'steel', color: '#ffffff', pos: [0, 4, 0], rot: [0, 0, 0] });
+assert.strictEqual(mags.stats().magazineSize, 0, 'no magazine means the gun cannot fire');
+mags.add({ type: 'electricMagazine', material: 'copper', color: '#ffffff', pos: [3, 0, 0], rot: [0, 0, 0] });
+assert(mags.stats().electricMissingGenerator && mags.stats().magazineSize === 0, 'electric magazine without a generator does not feed');
+mags.add({ type: 'miniGenerator', material: 'copper', color: '#ffffff', pos: [-3, 0, 0], rot: [0, 0, 0] });
+assert.strictEqual(mags.stats().magazineSize, 30, 'electric magazine with a generator holds 30');
+const plain = new Builder();
+plain.add({ type: 'barrel', material: 'steel', color: '#ffffff', pos: [0, 4, 0], rot: [0, 0, 0] });
+plain.add({ type: 'magazine', material: 'steel', color: '#ffffff', pos: [3, 0, 0], rot: [0, 0, 0] });
+assert.strictEqual(plain.stats().magazineSize, 12, 'plain magazine holds 12');
+
 console.log('MELEE PASSED');

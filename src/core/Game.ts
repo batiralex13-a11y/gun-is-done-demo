@@ -21,6 +21,7 @@ const STARTER = JSON.stringify({
     ['barrel', 'steel', [1, 5, -1]],
     ['handle', 'wood', [-2, 0, -1]],
     ['energy', 'copper', [-6, 4, -1]],
+    ['magazine', 'steel', [-6, 0, -1]],
   ].map(([type, material, pos]) => ({ type, material, pos, color: '#ffffff', rot: [0, 0, 0] })),
 });
 
@@ -74,6 +75,7 @@ export class Game {
       }
     };
     this.arena.onGunshot = (pan, volume) => this.sound.gun(pan, volume);
+    this.arena.onSaw = () => this.sound.saw();
     this.arena.onHurt = () => {
       this.sound.hurt();
       this.ui.hurt();
