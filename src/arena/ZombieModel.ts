@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import type { Body, Look } from './Humanoid';
+import type { Body, LimbZone, Look, Part } from './Humanoid';
 
 /*
  * Skinned models, each loaded once and cloned per figure:
@@ -385,6 +385,10 @@ export class GlbWalker implements Body {
   private flinch = 0;
   private dying = 0;
   private swiping = 0;
+  private severed = new Set<Part>();
+  private crawling = 0;
+  private wantCrawl = false;
+  private zones: { part: LimbZone['part']; bone: THREE.Object3D; radius: number }[] = [];
   private look: Look;
   private sway = Math.random() * 6;
 
@@ -409,6 +413,14 @@ export class GlbWalker implements Body {
       const upper = bone(`${name}Arm`), fore = bone(`${name}ForeArm`), hand = bone(`${name}Hand`);
       if (upper && fore && hand) this.arms.push({ side, upper, fore, hand });
     }
+    const zone = (part: LimbZone['part'], name: string, radius: number) => {
+      const b = bone(name);
+      if (b) this.zones.push({ part, bone: b, radius });
+    };
+    zone('head', 'Head', 0.2);
+    zone('torso', 'Spine1', 0.32); zone('torso', 'Hips', 0.28);
+    zone('armL', 'LeftArm', 0.13); zone('armL', 'LeftForeArm', 0.13); zone('armR', 'RightArm', 0.13); zone('armR', 'RightForeArm', 0.13);
+    zone('legL', 'LeftUpLeg', 0.17); zone('legL', 'LeftLeg', 0.15); zone('legR', 'RightUpLeg', 0.17); zone('legR', 'RightLeg', 0.15);
     // Parents first: positive bends forward, negative backward (radians at full fold).
     for (const [name, bend] of [['Spine', 0.22], ['Spine1', 0.22], ['Spine2', 0.2], ['Neck', 0.25], ['Head', 0.3], ['LeftUpLeg', -0.6], ['LeftLeg', 1.2], ['RightUpLeg', -0.35], ['RightLeg', 0.9]] as const) {
       const b = bone(name);
@@ -432,6 +444,40 @@ export class GlbWalker implements Body {
     this.swiping = SWIPE_TIME;
   }
 
+  limbs(): LimbZone[] {
+    this.model.updateWorldMatrix(true, true);
+    const out: LimbZone[] = [];
+    for (const z of this.zones) {
+      if (z.part !== 'torso' && this.severed.has(z.part)) continue;
+      out.push({ part: z.part, pos: z.bone.getWorldPosition(new THREE.Vector3()), radius: z.radius * this.scale });
+    }
+    return out;
+  }
+
+  private static BONE: Record<Part, string> = { head: 'Head', armL: 'LeftArm', armR: 'RightArm', legL: 'LeftUpLeg', legR: 'RightUpLeg' };
+
+  sever(part: Part): THREE.Vector3 | null {
+    if (this.severed.has(part)) return null;
+    const bone = this.model.getObjectByName(`mixamorig${GlbWalker.BONE[part]}`);
+    if (!bone) return null;
+    const at = bone.getWorldPosition(new THREE.Vector3());
+    this.severed.add(part);
+    bone.scale.setScalar(0.0001);
+    return at;
+  }
+
+  crawl(): void {
+    this.wantCrawl = true;
+  }
+
+  /** Severed parts stay hidden: the clip may rewrite scales every frame, so they are reapplied. */
+  private hideSevered(): void {
+    for (const part of this.severed) {
+      const bone = this.model.getObjectByName(`mixamorig${GlbWalker.BONE[part]}`);
+      bone?.scale.setScalar(0.0001);
+    }
+  }
+
   die(): void {
     if (this.dying > 0) return;
     this.dying = 0.001;
@@ -446,14 +492,18 @@ export class GlbWalker implements Body {
     if (this.dying > 0) {
       this.dying += dt;
       this.updateDeath();
+      this.hideSevered();
       return;
     }
 
-    const fast = this.look === 'runner' || this.look === 'brute';
-    const target = moving ? (fast ? 2.1 : 0.7) : 0.15;
+    if (this.wantCrawl) this.crawling = Math.min(1, this.crawling + dt * 2.5);
+    const fast = (this.look === 'runner' || this.look === 'brute') && this.crawling === 0;
+    const limping = this.severed.has('legL') || this.severed.has('legR');
+    const target = moving ? (this.crawling > 0 ? 0.45 : fast ? 2.1 : limping ? 0.4 : 0.7) : 0.15;
     this.speed += (target - this.speed) * Math.min(1, dt * 6);
     this.action.timeScale = this.speed;
     this.mixer.update(dt);
+    this.hideSevered();
     if (this.hips) {
       this.hips.position.x = this.hipsRest.x;
       this.hips.position.z = this.hipsRest.z;
@@ -464,9 +514,21 @@ export class GlbWalker implements Body {
     const t = this.swiping > 0 ? 1 - this.swiping / SWIPE_TIME : -1;
     // A swipe lifts the arms during the wind-up, then slashes down and forward.
     const lift = t >= 0 && t < 0.45;
-    this.model.rotation.x = t < 0 ? 0 : lift ? -0.15 * (t / 0.45) : 0.3 * Math.sin(Math.min(1, (t - 0.45) / 0.55) * Math.PI);
+    const base = (Math.PI / 2) * 0.96 * smooth(this.crawling);
+    this.model.rotation.x = base + (t < 0 ? 0 : lift ? -0.15 * (t / 0.45) : 0.3 * Math.sin(Math.min(1, (t - 0.45) / 0.55) * Math.PI));
+    if (this.crawling === 0) this.model.position.y = 0;
+    else {
+      // Lift the body so the torso rests just above the floor, whatever this model's own origin is.
+      const torso = this.zones.find((z) => z.part === 'torso');
+      if (torso) {
+        this.group.updateWorldMatrix(true, true);
+        const height = torso.bone.getWorldPosition(new THREE.Vector3()).y;
+        this.model.position.y += ((0.2 * this.scale - height) / this.scale) * Math.min(1, dt * 12);
+      }
+    }
     this.group.updateWorldMatrix(true, true);
     this.arms.forEach((arm, i) => {
+      if (this.severed.has(arm.side === 1 ? 'armL' : 'armR')) return;
       let [upper, fore] = this.style[i];
       if (t >= 0) {
         upper = lift ? [0.4, 0.7, 0.5] : [0.15, -0.5, 0.85];
@@ -531,11 +593,17 @@ export class GlbBoss implements Body {
   private flinch = 0;
   private dying = 0;
   private fallDir = Math.random() < 0.5 ? 1 : -1;
+  private headGone = false;
+  /** Keeps everything below this world height; set far above until the head is cut off. */
+  private cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 100);
 
   constructor(src: GLTF, modelScale: number) {
     const model = cloneTinted(src.scene, [0xffffff], 1.25, 0.8, this.materials);
     model.scale.multiplyScalar(modelScale);
-    model.position.multiplyScalar(1);
+    for (const m of this.materials) {
+      m.clippingPlanes = [this.cut];
+      m.clipShadows = true;
+    }
     this.pivot.add(model);
     this.group.add(this.pivot);
     this.group.scale.setScalar(this.scale);
@@ -557,11 +625,35 @@ export class GlbBoss implements Body {
     this.swiping = 0.75;
   }
 
+  /** Approximate zones on the static mesh; only the head can be removed. */
+  limbs(): LimbZone[] {
+    const at = (x: number, y: number) => this.group.localToWorld(new THREE.Vector3(x, y, 0));
+    const r = this.scale;
+    const out: LimbZone[] = [
+      { part: 'torso', pos: at(0, 1.1), radius: 0.48 * r },
+      { part: 'legL', pos: at(0.2, 0.45), radius: 0.3 * r },
+      { part: 'legR', pos: at(-0.2, 0.45), radius: 0.3 * r },
+      { part: 'armL', pos: at(0.55, 1.05), radius: 0.25 * r },
+      { part: 'armR', pos: at(-0.55, 1.05), radius: 0.25 * r },
+    ];
+    if (!this.headGone) out.unshift({ part: 'head', pos: at(0, 1.62), radius: 0.22 * r });
+    return out;
+  }
+
+  sever(part: Part): THREE.Vector3 | null {
+    if (part !== 'head' || this.headGone) return null;
+    this.headGone = true;
+    for (const m of this.materials) m.side = THREE.DoubleSide;
+    return this.group.localToWorld(new THREE.Vector3(0, 1.62, 0));
+  }
+
   die(): void {
     if (this.dying === 0) this.dying = 0.001;
   }
 
   update(dt: number, moving: boolean, _attacking: boolean): void {
+    // The cut follows the boss; above the neck nothing is drawn.
+    if (this.headGone) this.cut.constant = this.group.position.y + 1.5 * this.scale;
     this.flinch = Math.max(0, this.flinch - dt * 4);
     for (const m of this.materials) m.emissive.setRGB(this.flinch * 0.35, 0, 0);
 

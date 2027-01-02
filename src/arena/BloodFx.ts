@@ -13,6 +13,16 @@ interface Pool {
   age: number;
 }
 
+interface Gib {
+  mesh: THREE.Mesh;
+  velocity: THREE.Vector3;
+  spin: THREE.Vector3;
+  radius: number;
+  age: number;
+}
+
+const MAX_GIBS = 24;
+const GIB_LIFE = 30;
 const MAX_DROPS = 240;
 const MAX_POOLS = 40;
 const POOL_LIFE = 14;
@@ -26,6 +36,7 @@ const rand = (a: number, b: number): number => a + Math.random() * (b - a);
  */
 export class BloodFx {
   private drops: Drop[] = [];
+  private gibs: Gib[] = [];
   private pools: Pool[] = [];
   private dropGeometry = new THREE.SphereGeometry(0.035, 6, 4);
   private dropMaterial = new THREE.MeshBasicMaterial({ color: 0x7a0a0a });
@@ -44,6 +55,21 @@ export class BloodFx {
       this.drops.push({ mesh, velocity, landed: false, age: 0 });
     }
     if (pool) this.addPool(at.x, at.z, 0.6 + 0.25 * strength);
+  }
+
+  /** A severed body part: it flies off, tumbles, leaves a blood trail and comes to rest on the ground. */
+  gib(at: THREE.Vector3, velocity: THREE.Vector3, kind: 'head' | 'limb', size: number, color: number): void {
+    if (this.gibs.length >= MAX_GIBS) {
+      const old = this.gibs.shift();
+      if (old) this.scene.remove(old.mesh);
+    }
+    const geometry = kind === 'head' ? new THREE.SphereGeometry(0.13 * size, 12, 10) : new THREE.CapsuleGeometry(0.06 * size, 0.5 * size, 4, 8);
+    const material = new THREE.MeshStandardMaterial({ color, roughness: 0.8, emissive: 0x2a0303 });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.copy(at);
+    mesh.castShadow = true;
+    this.scene.add(mesh);
+    this.gibs.push({ mesh, velocity: velocity.clone(), spin: new THREE.Vector3(rand(-9, 9), rand(-9, 9), rand(-9, 9)), radius: kind === 'head' ? 0.13 * size : 0.06 * size, age: 0 });
   }
 
   private addPool(x: number, z: number, size: number): void {
@@ -79,6 +105,30 @@ export class BloodFx {
         this.drops.splice(i, 1);
       }
     }
+    for (let i = this.gibs.length - 1; i >= 0; i--) {
+      const g = this.gibs[i];
+      g.age += dt;
+      g.velocity.y -= 9.8 * dt;
+      g.mesh.position.addScaledVector(g.velocity, dt);
+      const speed = g.velocity.length();
+      if (g.mesh.position.y <= g.radius) {
+        g.mesh.position.y = g.radius;
+        g.velocity.y = Math.abs(g.velocity.y) > 1 ? -g.velocity.y * 0.35 : 0;
+        g.velocity.x *= 0.6;
+        g.velocity.z *= 0.6;
+        g.spin.multiplyScalar(0.6);
+        if (speed > 2 && this.pools.length < MAX_POOLS) this.addPool(g.mesh.position.x, g.mesh.position.z, 0.2);
+      }
+      g.mesh.rotation.x += g.spin.x * dt;
+      g.mesh.rotation.y += g.spin.y * dt;
+      g.mesh.rotation.z += g.spin.z * dt;
+      // A blood trail while it is still moving fast.
+      if (speed > 3 && Math.random() < 0.6) this.burst(g.mesh.position, 1, 0.25, false);
+      if (g.age > GIB_LIFE) {
+        this.scene.remove(g.mesh);
+        this.gibs.splice(i, 1);
+      }
+    }
     for (let i = this.pools.length - 1; i >= 0; i--) {
       const p = this.pools[i];
       p.age += dt;
@@ -92,6 +142,8 @@ export class BloodFx {
   }
 
   clear(): void {
+    for (const g of this.gibs) this.scene.remove(g.mesh);
+    this.gibs = [];
     for (const d of this.drops) this.scene.remove(d.mesh);
     for (const p of this.pools) this.removePool(p);
     this.drops = [];

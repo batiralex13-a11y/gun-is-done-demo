@@ -5,6 +5,7 @@ import type { ComponentFactory } from '../components/ComponentFactory';
 import { PhysicsManager } from '../physics/PhysicsManager';
 import type { Builder, Stats } from '../workshop/Builder';
 import { BloodFx } from './BloodFx';
+import type { LimbZone, Part } from './Humanoid';
 import { Humanoid, type Body, type Look } from './Humanoid';
 import { GlbHuman, createZombie, humanModelReady } from './ZombieModel';
 import { createMap, HALF, MAPS, type GameMap, type MapId } from './maps';
@@ -53,6 +54,10 @@ interface Enemy {
   moanIn: number;
   ammo: number;
   reload: number;
+  /** Damage taken per body part, for tearing limbs off. */
+  wounds: Partial<Record<Part, number>>;
+  legsLost: number;
+  crawling: boolean;
   /** Seconds until a windup swing lands; 0 when none is pending. */
   windup: number;
 }
@@ -426,14 +431,57 @@ export class Arena {
       const centre = e.body.group.position.clone().setY(y * s);
       return path.closestPointToPoint(centre, true, new THREE.Vector3()).distanceTo(centre) <= radius * s;
     };
-    const headshot = near(1.76, 0.27);
-    if (!headshot && !near(1.2, 0.42) && !near(0.55, 0.36)) return false;
+    // Figures with bones report their own zones (head, torso, arms, legs); the others use fixed heights.
+    const zones = e.body.limbs?.();
+    let zone: LimbZone | undefined;
+    if (zones) {
+      let best = Infinity;
+      for (const z of zones) {
+        const d = path.closestPointToPoint(z.pos, true, new THREE.Vector3()).distanceTo(z.pos);
+        if (d <= z.radius && d < best) {
+          best = d;
+          zone = z;
+        }
+      }
+      if (!zone) return false;
+    }
+    const headshot = zone ? zone.part === 'head' : near(1.76, 0.27);
+    if (!zone && !headshot && !near(1.2, 0.42) && !near(0.55, 0.36)) return false;
     this.hits++;
-    e.health -= (damage ?? 14 + this.stats.power * 0.7) * (headshot ? 2.2 : 1);
+    const raw = damage ?? 14 + this.stats.power * 0.7;
+    e.health -= raw * (headshot ? 2.2 : 1);
     e.body.hurt();
-    const killed = e.health <= 0;
+    let killed = e.health <= 0;
+    const wound = zone ? zone.pos.clone() : e.body.group.position.clone().setY((headshot ? 1.6 : 1.2) * s);
+    const push = b.clone().sub(a).normalize();
+    // Tearing parts off: a strong shot takes the head, repeated hits take limbs, and two lost legs drop it to crawl.
+    if (zone && zone.part !== 'torso') {
+      const part = zone.part;
+      const boss = s >= 1.4;
+      const wounds = (e.wounds[part] = (e.wounds[part] ?? 0) + raw);
+      const enough = part === 'head' ? (boss ? wounds >= 90 : raw * 2.2 >= 40) : wounds >= 40;
+      const at = enough ? e.body.sever?.(part) : null;
+      if (at) {
+        const color = boss ? 0x8d7f74 : 0xb59a86;
+        const fly = push.clone().multiplyScalar(5).add(new THREE.Vector3((Math.random() - 0.5) * 3, 2.5 + Math.random() * 2, (Math.random() - 0.5) * 3));
+        this.blood.gib(at, fly, part === 'head' ? 'head' : 'limb', part === 'head' ? (boss ? 1.6 : 1) : part.startsWith('leg') ? 1.5 : 1.1, color);
+        this.blood.burst(at, 22, 1.4, false);
+        if (part === 'head') {
+          e.health = 0;
+          killed = true;
+        } else if (part === 'legL' || part === 'legR') {
+          e.legsLost++;
+          if (e.legsLost === 1) e.speed *= 0.55;
+          else if (!e.crawling) {
+            e.crawling = true;
+            e.speed = Math.max(0.5, e.speed * 0.55);
+            e.damage *= 0.7;
+            e.body.crawl?.();
+          }
+        }
+      }
+    }
     // Blood sprays from the hit point; a kill sprays more and leaves a pool.
-    const wound = e.body.group.position.clone().setY((headshot ? 1.6 : 1.2) * s);
     this.blood.burst(wound, killed ? 26 : 8, killed ? 1.5 : 0.8, killed);
     if (killed) {
       e.body.die();
@@ -478,7 +526,7 @@ export class Arena {
     const w = this.wave;
     const base = look === 'runner' ? { health: 45, speed: 3.4, damage: 8 } : look === 'brute' ? { health: 420, speed: 2.4, damage: 34 } : look === 'bot' ? { health: 100, speed: 2.8, damage: 0 } : { health: 70, speed: 1.8, damage: 13 };
     this.enemies.push({ body, health: base.health + w * 6, speed: base.speed + w * 0.08, damage: base.damage, cooldown: 1.5,
-      ammo: BOT_MAGAZINE, reload: 0, windup: 0,
+      ammo: BOT_MAGAZINE, reload: 0, windup: 0, wounds: {}, legsLost: 0, crawling: false,
       side: 1,
       pitch: (look === 'brute' ? 0.65 : look === 'runner' ? 1.35 : 1) * (0.85 + Math.random() * 0.3),
       moanIn: Math.random() * 4,

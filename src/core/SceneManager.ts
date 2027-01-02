@@ -18,6 +18,8 @@ export class SceneManager {
 
   constructor(container: HTMLElement, private scenes: THREE.Scene[], camera: THREE.Camera) {
     container.appendChild(this.renderer.domElement);
+    // Bosses lose their heads by clipping the mesh with a plane.
+    this.renderer.localClippingEnabled = true;
     for (const scene of scenes) setupRenderer(this.renderer, scene);
     this.post = createPostProcessing(this.renderer, scenes[0], camera);
   }

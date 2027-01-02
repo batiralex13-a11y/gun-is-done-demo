@@ -14,6 +14,19 @@ export interface Body {
   swipe?(): void;
   die(): void;
   update(dt: number, moving: boolean, attacking: boolean): void;
+  /** Hit zones in world space (head, torso, arms, legs). When present, shots are tested against these. */
+  limbs?(): LimbZone[];
+  /** Removes a body part and returns where it was, or null when the figure cannot lose it. */
+  sever?(part: Part): THREE.Vector3 | null;
+  /** Drops the figure to the ground to crawl (both legs gone). */
+  crawl?(): void;
+}
+
+export type Part = 'head' | 'armL' | 'armR' | 'legL' | 'legR';
+export interface LimbZone {
+  part: Part | 'torso';
+  pos: THREE.Vector3;
+  radius: number;
 }
 
 const capsule = (r: number, length: number, drop = 0) => new THREE.CapsuleGeometry(r, length, 4, 10).translate(0, -drop, 0);
