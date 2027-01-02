@@ -476,7 +476,7 @@ export class Arena {
     body.group.position.copy(spot);
     this.scene.add(body.group);
     const w = this.wave;
-    const base = look === 'runner' ? { health: 45, speed: 3.4, damage: 8 } : look === 'brute' ? { health: 220, speed: 2.3, damage: 28 } : look === 'bot' ? { health: 100, speed: 2.8, damage: 0 } : { health: 70, speed: 1.8, damage: 13 };
+    const base = look === 'runner' ? { health: 45, speed: 3.4, damage: 8 } : look === 'brute' ? { health: 420, speed: 2.4, damage: 34 } : look === 'bot' ? { health: 100, speed: 2.8, damage: 0 } : { health: 70, speed: 1.8, damage: 13 };
     this.enemies.push({ body, health: base.health + w * 6, speed: base.speed + w * 0.08, damage: base.damage, cooldown: 1.5,
       ammo: BOT_MAGAZINE, reload: 0, windup: 0,
       side: 1,

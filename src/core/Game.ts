@@ -62,10 +62,14 @@ export class Game {
     };
     // Bosses roar with the recorded growl when it loaded; everything else uses the synthesized voices.
     this.sound.loadClip('growl', `${import.meta.env.BASE_URL}assets/sounds/growl.mp3`);
+    // Optional: drop a boss scream at public/assets/sounds/boss.mp3 and bosses use it for their roar.
+    this.sound.loadClip('boss', `${import.meta.env.BASE_URL}assets/sounds/boss.mp3`);
     this.sound.loadClip('battle', `${import.meta.env.BASE_URL}assets/sounds/battle.mp3`);
     // Groans, bites and roars use the recorded growl (pitched) when it loaded; deaths and runner shrieks stay synthesized.
     this.arena.onVoice = (kind, volume, pan, pitch) => {
-      if (this.sound.hasClip('growl') && kind !== 'death' && kind !== 'shriek') {
+      if (kind === 'roar' && this.sound.hasClip('boss')) {
+        this.sound.clip('boss', volume * 0.6, pan, pitch);
+      } else if (this.sound.hasClip('growl') && kind !== 'death' && kind !== 'shriek') {
         const rate = kind === 'roar' ? 0.6 : kind === 'attack' ? 1.25 : 0.85;
         // The recording is loud, so each voice gets its own quieter level.
         const level = kind === 'roar' ? 0.45 : kind === 'attack' ? 0.3 : 0.2;

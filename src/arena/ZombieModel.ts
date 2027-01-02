@@ -14,6 +14,8 @@ let marineSource: GLTF | null = null;
 let humanSource: GLTF | null = null;
 let walkerSource: GLTF | null = null;
 let mossSource: GLTF | null = null;
+let bossSource: GLTF | null = null;
+let bossScale = 1;
 let mossScale = 1;
 
 export async function loadZombieModel(url: string): Promise<void> {
@@ -36,6 +38,18 @@ export async function loadMossModel(url: string): Promise<void> {
   const height = new THREE.Box3().setFromObject(gltf.scene).getSize(new THREE.Vector3()).y;
   mossScale = height > 0 ? 1.8 / height : 1;
   mossSource = gltf;
+}
+
+/** Boss.glb: a static hulking zombie mesh (no skeleton), animated as a whole body. */
+export async function loadBossModel(url: string): Promise<void> {
+  const gltf = await new GLTFLoader().loadAsync(url);
+  gltf.scene.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(gltf.scene);
+  const size = box.getSize(new THREE.Vector3());
+  bossScale = size.y > 0 ? 1.8 / size.y : 1;
+  // Stand on the ground and centre on the feet.
+  gltf.scene.position.set(-(box.min.x + box.max.x) / 2 * bossScale, -box.min.y * bossScale, -(box.min.z + box.max.z) / 2 * bossScale);
+  bossSource = gltf;
 }
 
 export async function loadHumanModel(url: string): Promise<void> {
@@ -333,6 +347,7 @@ function makeRifle(handScale: number): THREE.Group {
 
 /** Picks the zombie body for a figure: two walking zombies mixed; the rigged models are only a fallback. */
 export function createZombie(look: Look): Body | null {
+  if (look === 'brute' && bossSource) return new GlbBoss(bossSource, bossScale);
   const moss = mossSource && (look === 'brute' || !walkerSource || Math.random() < 0.6);
   if (moss) return new GlbWalker(look, mossSource!, mossScale, [0xffffff, 0xd8dcc8, 0xc8beb0]);
   if (walkerSource) return new GlbWalker(look, walkerSource, 1, [0xd0d8b8, 0xb8c4a0, 0xc0b0a0]);
@@ -502,4 +517,79 @@ export class GlbWalker implements Body {
 
 function smooth(t: number): number {
   return t * t * (3 - 2 * t);
+}
+
+/** The boss: one heavy mesh. It lurches side to side while walking, lunges on a swing and topples when killed. */
+export class GlbBoss implements Body {
+  readonly group = new THREE.Group();
+  readonly scale = 1.5;
+  private pivot = new THREE.Group();
+  private materials: THREE.MeshStandardMaterial[] = [];
+  private phase = Math.random() * 6;
+  private stride = 0;
+  private swiping = 0;
+  private flinch = 0;
+  private dying = 0;
+  private fallDir = Math.random() < 0.5 ? 1 : -1;
+
+  constructor(src: GLTF, modelScale: number) {
+    const model = cloneTinted(src.scene, [0xffffff], 1.25, 0.8, this.materials);
+    model.scale.multiplyScalar(modelScale);
+    model.position.multiplyScalar(1);
+    this.pivot.add(model);
+    this.group.add(this.pivot);
+    this.group.scale.setScalar(this.scale);
+  }
+
+  get dead(): boolean {
+    return this.dying > 0;
+  }
+
+  get gone(): boolean {
+    return this.dying > 3.5;
+  }
+
+  hurt(): void {
+    this.flinch = 1;
+  }
+
+  swipe(): void {
+    this.swiping = 0.75;
+  }
+
+  die(): void {
+    if (this.dying === 0) this.dying = 0.001;
+  }
+
+  update(dt: number, moving: boolean, _attacking: boolean): void {
+    this.flinch = Math.max(0, this.flinch - dt * 4);
+    for (const m of this.materials) m.emissive.setRGB(this.flinch * 0.35, 0, 0);
+
+    if (this.dying > 0) {
+      this.dying += dt;
+      // Staggers, drops to its knees, then falls heavily on its back and sinks away.
+      const p = Math.min(1, this.dying / 1.6);
+      const fall = smooth(Math.max(0, (p - 0.35) / 0.65));
+      this.pivot.rotation.set(-(Math.PI / 2) * 0.95 * fall + Math.sin(p * 9) * 0.05 * (1 - p), 0, this.fallDir * 0.3 * fall);
+      this.pivot.position.y = -0.25 * smooth(Math.min(1, p / 0.35)) * (1 - fall) + 0.2 * fall - Math.max(0, this.dying - 2.8) * 0.6;
+      return;
+    }
+
+    this.stride += dt * (moving ? 5.2 : 1.4);
+    const w = moving ? 1 : 0.25;
+    this.swiping = Math.max(0, this.swiping - dt);
+    const t = this.swiping > 0 ? 1 - this.swiping / 0.75 : -1;
+    // Each footfall bobs down and throws the weight onto the other side.
+    this.pivot.position.y = -Math.abs(Math.sin(this.stride)) * 0.09 * w;
+    let roll = Math.sin(this.stride) * 0.09 * w;
+    let lean = 0.08 * w;
+    if (t >= 0) {
+      // Rears back, then lunges forward and down.
+      lean = t < 0.45 ? -0.25 * smooth(t / 0.45) : -0.25 + 0.7 * smooth((t - 0.45) / 0.3);
+      lean = t > 0.75 ? 0.45 * (1 - (t - 0.75) / 0.25) : lean;
+      roll = 0;
+    }
+    this.pivot.rotation.set(lean, 0, roll);
+    this.phase += dt;
+  }
 }
